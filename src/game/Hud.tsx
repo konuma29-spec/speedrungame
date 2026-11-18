@@ -32,15 +32,15 @@ function Hand() {
 function Hotbar() {
   const blocks = useGame((s) => s.blocks), sel = useGame((s) => s.selected);
   return (
-    <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-1 rounded-sm bg-hud/40 p-1">
+    <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-0.5 rounded-sm bg-hud/40 p-0.5 sm:gap-1 sm:p-1">
       {Array.from({ length: 9 }, (_, i) => (
         <button key={i} onClick={() => setState({ selected: i })} aria-label={`Slot ${i + 1}`}
-          className={`relative h-12 w-12 border-2 bg-hud/50 sm:h-14 sm:w-14 ${i === sel ? "border-foreground" : "border-hud/70"}`}>
+          className={`relative h-9 w-9 border-2 bg-hud/50 sm:h-14 sm:w-14 ${i === sel ? "border-foreground" : "border-hud/70"}`}>
           {i === 0 && blocks > 0 && (<>
-            <span className="absolute inset-2 grid grid-cols-2 gap-px bg-hud/80 p-px">
+            <span className="absolute inset-1.5 grid sm:inset-2 grid-cols-2 gap-px bg-hud/80 p-px">
               {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
             </span>
-            <span className="absolute bottom-0 right-1 font-mono text-xl text-foreground drop-shadow">{blocks}</span>
+            <span className="absolute bottom-0 right-1 font-mono text-base text-foreground drop-shadow sm:text-xl">{blocks}</span>
           </>)}
         </button>
       ))}
