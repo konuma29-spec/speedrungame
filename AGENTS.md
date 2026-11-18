@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Game rules, maze generation and voxel physics live in plain TS (`src/game/maze.ts`, `rules.ts`, `sim.ts`) with no React/three imports, so they stay unit-testable; the R3F scene in `World.tsx` only draws and steps them.
+- Per-frame player state lives in refs; the tiny `useSyncExternalStore` store in `src/game/store.ts` holds only UI-level state.
+- `noUncheckedIndexedAccess` is off: the game indexes fixed-size grids everywhere and the checks added noise only.
+- Leaderboard is localStorage-only (no backend); a shared board would need Lovable Cloud.

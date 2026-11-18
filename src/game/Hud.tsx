@@ -1,0 +1,248 @@
+import { useEffect, useRef, useState } from "react";
+import { game, useGame, getState, setState, startRound, answerSign, guessWord, nextRound } from "./store";
+import { hud, input } from "./input";
+import { elapsedMs, formatTime } from "./rules";
+import { loadBoard, saveEntry, type Entry } from "./leaderboard";
+
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 16 10" className="h-4 w-7" shapeRendering="crispEdges" aria-hidden>
+      <path className="fill-eye" d="M4 1h8v1h2v1h2v4h-2v1h-2v1H4V8H2V7H0V3h2V2h2z" />
+      <path className="fill-hud" d="M6 3h4v4H6z" />
+    </svg>
+  );
+}
+
+function Timer() {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(t); }, []);
+  const s = getState();
+  return <div className="hud-panel left-6 top-6 text-2xl tracking-widest">{formatTime(elapsedMs(s.startAt, Date.now(), s.penaltyMs))}</div>;
+}
+
+function Hand() {
+  return (
+    <svg viewBox="0 0 200 260" className="pointer-events-none absolute bottom-0 right-[18%] w-[15vw] min-w-28" shapeRendering="crispEdges" aria-hidden>
+      <polygon points="0,62 52,20 160,86 200,260 26,260" className="fill-hand" />
+      <polygon points="46,16 52,10 166,80 160,86 52,20" className="fill-hand-edge" />
+    </svg>
+  );
+}
+
+function Hotbar() {
+  const blocks = useGame((s) => s.blocks), sel = useGame((s) => s.selected);
+  return (
+    <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-1 rounded-sm bg-hud/40 p-1">
+      {Array.from({ length: 9 }, (_, i) => (
+        <button key={i} onClick={() => setState({ selected: i })} aria-label={`Slot ${i + 1}`}
+          className={`relative h-12 w-12 border-2 bg-hud/50 sm:h-14 sm:w-14 ${i === sel ? "border-foreground" : "border-hud/70"}`}>
+          {i === 0 && blocks > 0 && (<>
+            <span className="absolute inset-2 grid grid-cols-2 gap-px bg-hud/80 p-px">
+              {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
+            </span>
+            <span className="absolute bottom-0 right-1 font-mono text-xl text-foreground drop-shadow">{blocks}</span>
+          </>)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Waypoint() {
+  const solved = useGame((s) => s.wordSolved);
+  if (!solved) return null;
+  return (
+    <div className="absolute left-1/2 top-5 flex -translate-x-1/2 flex-col items-center gap-2">
+      <div className="grid h-10 w-10 place-items-center border-2 border-waypoint bg-hud/70 shadow-waypoint">
+        <div ref={(el) => { hud.arrow = el; }} className="font-pixel text-3xl leading-none text-waypoint">↑</div>
+      </div>
+      <div ref={(el) => { hud.dist = el; }} className="font-mono text-xl text-waypoint-soft" />
+    </div>
+  );
+}
+
+function Toast() {
+  const t = useGame((s) => s.toast);
+  const [show, setShow] = useState(false);
+  useEffect(() => { if (!t) return; setShow(true); const h = setTimeout(() => setShow(false), 2200); return () => clearTimeout(h); }, [t]);
+  return show && t ? <div className="absolute left-1/2 top-[30%] -translate-x-1/2 bg-hud/80 px-4 py-2 font-mono text-2xl text-foreground">{t.text}</div> : null;
+}
+
+function Modal({ children }: { children: React.ReactNode }) {
+  return <div className="absolute inset-0 grid place-items-center bg-hud/60 p-4"><div className="w-full max-w-md border-4 border-panel-edge bg-panel p-6 text-foreground">{children}</div></div>;
+}
+
+function SignModal({ id }: { id: number }) {
+  const s = game.layout.signs[id];
+  const solved = useGame((st) => st.letters[id]);
+  return (
+    <Modal>
+      <p className="font-mono text-lg text-muted-foreground">Sign #{id + 1}</p>
+      <h2 className="mb-4 font-pixel text-3xl">{s.question}</h2>
+      {solved ? <p className="font-mono text-xl">Solved. Letter {id + 1}: <b className="text-primary">{solved}</b></p> : (
+        <div className="grid grid-cols-2 gap-2">
+          {s.choices.map((c) => (
+            <button key={c.letter} onClick={() => answerSign(id, c.letter)} className="flex items-center gap-3 border-2 border-panel-edge bg-hud/60 px-3 py-2 text-left font-mono text-2xl hover:border-primary">
+              <span className="text-primary">{c.letter}</span>{c.value}
+            </button>
+          ))}
+        </div>
+      )}
+      <button onClick={() => setState({ modal: null })} className="mt-4 w-full bg-secondary py-2 font-pixel">Close</button>
+    </Modal>
+  );
+}
+
+function GuessModal() {
+  const letters = useGame((s) => s.letters), solved = useGame((s) => s.wordSolved);
+  const [g, setG] = useState("");
+  return (
+    <Modal>
+      <h2 className="font-pixel text-2xl">Guess the word</h2>
+      <p className="mb-3 font-mono text-lg text-muted-foreground">Each sign's right answer gives one letter, in sign order. A wrong guess adds 30 seconds.</p>
+      <div className="mb-3 flex gap-2">{letters.map((l, i) => <span key={i} className="grid h-11 w-11 place-items-center border-2 border-panel-edge font-pixel text-2xl text-primary">{l ?? "?"}</span>)}</div>
+      {solved ? <p className="font-mono text-xl">Solved: {game.layout.word}</p> : (
+        <form onSubmit={(e) => { e.preventDefault(); if (g.trim().length === 6 && guessWord(g)) setG(""); }} className="flex gap-2">
+          <input autoFocus maxLength={6} value={g} onChange={(e) => setG(e.target.value.replace(/[^a-z]/gi, ""))} className="min-w-0 flex-1 border-2 border-panel-edge bg-hud/60 px-3 font-pixel text-2xl uppercase" aria-label="Your guess" />
+          <button disabled={g.length !== 6} className="bg-primary px-4 font-pixel text-primary-foreground disabled:opacity-40">Guess</button>
+        </form>
+      )}
+      <button onClick={() => setState({ modal: null })} className="mt-4 w-full bg-secondary py-2 font-pixel">Back to the maze</button>
+    </Modal>
+  );
+}
+
+function EstimateScreen() {
+  const round = useGame((s) => s.round), est = useGame((s) => s.estimates), times = useGame((s) => s.times);
+  const [m, setM] = useState(5), [sec, setSec] = useState(0);
+  return (
+    <Screen>
+      <h1 className="font-pixel text-4xl text-primary sm:text-5xl">Block Escape Room</h1>
+      <p className="mt-1 font-mono text-xl text-muted-foreground">Round {round} of 2{round === 2 ? " · this run goes on the leaderboard" : " · practice run"}</p>
+      <ul className="my-4 space-y-1 font-mono text-xl">
+        <li>Find 12 eyes in the chests, then reach the portal.</li>
+        <li>Solve the 6 math signs. The answers' letters spell a word.</li>
+        <li>Guess the word (G) to get a waypoint. Wrong guess: +30 s.</li>
+        <li>Place stone (right-click) to mark your path. You run faster on it.</li>
+      </ul>
+      {round === 2 && <p className="mb-3 font-mono text-xl">Round 1: you guessed {formatTime(est[0])}, it took {formatTime(times[0])}.</p>}
+      <p className="font-pixel text-lg">How long will it take you?</p>
+      <div className="mt-2 flex items-center gap-2 font-pixel text-2xl">
+        <input type="number" min={0} max={60} value={m} onChange={(e) => setM(Math.max(0, +e.target.value))} className="w-20 border-2 border-panel-edge bg-hud/60 px-2" aria-label="Minutes" /> min
+        <input type="number" min={0} max={59} value={sec} onChange={(e) => setSec(Math.min(59, Math.max(0, +e.target.value)))} className="w-20 border-2 border-panel-edge bg-hud/60 px-2" aria-label="Seconds" /> sec
+      </div>
+      <button disabled={m * 60 + sec === 0} onClick={() => startRound((m * 60 + sec) * 1000)} className="mt-5 w-full bg-primary py-3 font-pixel text-xl text-primary-foreground disabled:opacity-40">Start round {round}</button>
+    </Screen>
+  );
+}
+
+function Screen({ children }: { children: React.ReactNode }) {
+  return <div className="absolute inset-0 overflow-y-auto bg-hud/75 p-4"><div className="mx-auto my-6 max-w-xl border-4 border-panel-edge bg-panel p-6 text-foreground">{children}</div></div>;
+}
+
+function Compare({ est, time }: { est: number; time: number }) {
+  const off = time - est, pct = Math.round((Math.abs(off) / est) * 100);
+  return (
+    <div className="my-4 grid grid-cols-3 gap-2 text-center font-mono">
+      <div className="bg-hud/60 p-2"><div className="text-muted-foreground">Estimate</div><div className="text-3xl">{formatTime(est)}</div></div>
+      <div className="bg-hud/60 p-2"><div className="text-muted-foreground">Actual</div><div className="text-3xl">{formatTime(time)}</div></div>
+      <div className="bg-hud/60 p-2"><div className="text-muted-foreground">{off > 0 ? "Over by" : "Under by"}</div><div className="text-3xl text-primary">{formatTime(Math.abs(off))}</div></div>
+      <p className="col-span-3 text-xl">{pct <= 10 ? "Great planning: within 10%." : pct <= 30 ? `Close: ${pct}% off.` : `${pct}% off. Try to plan closer next time.`}</p>
+    </div>
+  );
+}
+
+function ResultScreen() {
+  const est = useGame((s) => s.estimates), times = useGame((s) => s.times), pen = useGame((s) => s.wrongGuesses);
+  return (
+    <Screen>
+      <h1 className="font-pixel text-3xl text-primary">You escaped! Round 1 done</h1>
+      <Compare est={est[0]} time={times[0]} />
+      {pen > 0 && <p className="font-mono text-xl text-muted-foreground">Includes {pen * 30}s of wrong-guess penalties.</p>}
+      <p className="font-mono text-xl">Round 2 is the same maze, and it counts for the leaderboard.</p>
+      <button onClick={nextRound} className="mt-4 w-full bg-primary py-3 font-pixel text-xl text-primary-foreground">Plan round 2</button>
+    </Screen>
+  );
+}
+
+function FinalScreen() {
+  const est = useGame((s) => s.estimates), times = useGame((s) => s.times);
+  const [name, setName] = useState(""), [board, setBoard] = useState<Entry[] | null>(null);
+  return (
+    <Screen>
+      <h1 className="font-pixel text-3xl text-primary">Round 2 complete</h1>
+      <Compare est={est[1]} time={times[1]} />
+      <p className="font-mono text-xl">vs round 1: {times[1] < times[0] ? `${formatTime(times[0] - times[1])} faster` : `${formatTime(times[1] - times[0])} slower`}</p>
+      {!board ? (
+        <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); setBoard(saveEntry({ name: name.trim() || "Player", timeMs: times[1], estimateMs: est[1], at: Date.now() })); }}>
+          <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="min-w-0 flex-1 border-2 border-panel-edge bg-hud/60 px-3 font-mono text-2xl" aria-label="Your name" />
+          <button className="bg-primary px-4 font-pixel text-primary-foreground">Save</button>
+        </form>
+      ) : <Board list={board} />}
+      <button onClick={() => location.reload()} className="mt-4 w-full bg-secondary py-2 font-pixel">Play again</button>
+    </Screen>
+  );
+}
+
+function Board({ list }: { list: Entry[] }) {
+  return (
+    <table className="mt-4 w-full font-mono text-xl">
+      <thead className="text-muted-foreground"><tr><th className="text-left">#</th><th className="text-left">Name</th><th>Time</th><th>Estimate</th></tr></thead>
+      <tbody>{list.map((e, i) => <tr key={e.at}><td>{i + 1}</td><td>{e.name}</td><td className="text-center">{formatTime(e.timeMs)}</td><td className="text-center text-muted-foreground">{formatTime(e.estimateMs)}</td></tr>)}</tbody>
+    </table>
+  );
+}
+
+function TouchControls() {
+  const base = useRef<{ id: number; x: number; y: number } | null>(null);
+  const lookT = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const btn = "pointer-events-auto grid h-14 w-14 place-items-center rounded-full border-2 border-panel-edge bg-hud/60 font-pixel text-xs text-foreground";
+  return (
+    <>
+      <div className="absolute inset-y-0 right-0 w-1/2" onTouchStart={(e) => { const t = e.changedTouches[0]; lookT.current = { id: t.identifier, x: t.clientX, y: t.clientY }; }}
+        onTouchMove={(e) => { for (const t of Array.from(e.changedTouches)) if (lookT.current && t.identifier === lookT.current.id) { input.lookDX += (t.clientX - lookT.current.x) * 1.6; input.lookDY += (t.clientY - lookT.current.y) * 1.6; lookT.current.x = t.clientX; lookT.current.y = t.clientY; } }}
+        onTouchEnd={() => (lookT.current = null)} />
+      <div className="absolute bottom-20 left-6 h-32 w-32 rounded-full border-2 border-panel-edge bg-hud/40"
+        onTouchStart={(e) => { const t = e.changedTouches[0]; const r = e.currentTarget.getBoundingClientRect(); base.current = { id: t.identifier, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }}
+        onTouchMove={(e) => { const b = base.current; if (!b) return; for (const t of Array.from(e.changedTouches)) if (t.identifier === b.id) { const dx = Math.max(-1, Math.min(1, (t.clientX - b.x) / 50)), dy = Math.max(-1, Math.min(1, (t.clientY - b.y) / 50)); input.moveX = dx; input.moveY = -dy; setKnob({ x: dx * 40, y: dy * 40 }); } }}
+        onTouchEnd={() => { base.current = null; input.moveX = input.moveY = 0; setKnob({ x: 0, y: 0 }); }}>
+        <div className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-foreground/40" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
+      </div>
+      <div className="pointer-events-none absolute bottom-20 right-4 grid grid-cols-2 gap-2">
+        <button className={btn} onTouchStart={() => input.actions.push("use")}>Use</button>
+        <button className={btn} onTouchStart={() => input.actions.push("place")}>Place</button>
+        <button className={btn} onTouchStart={() => (input.jump = true)} onTouchEnd={() => (input.jump = false)}>Jump</button>
+        <button className={btn} onClick={() => setState({ modal: { kind: "guess" } })}>Word</button>
+      </div>
+    </>
+  );
+}
+
+export function Hud() {
+  const phase = useGame((s) => s.phase), modal = useGame((s) => s.modal), eyes = useGame((s) => s.eyes), locked = useGame((s) => s.locked);
+  const [touch, setTouch] = useState(false);
+  useEffect(() => setTouch(matchMedia("(pointer: coarse)").matches), []);
+  return (
+    <div className="pointer-events-none absolute inset-0 select-none font-mono [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_form]:pointer-events-auto">
+      <div className="vignette absolute inset-0" />
+      {phase === "playing" && (<>
+        <Hand />
+        <Timer />
+        <div className="hud-panel right-6 top-6 flex items-center gap-2 text-2xl"><EyeIcon />{eyes}</div>
+        <Waypoint />
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl leading-none text-foreground/90">+</div>
+        <div ref={(el) => { hud.prompt = el; }} className="absolute left-1/2 top-[56%] -translate-x-1/2 font-mono text-xl text-foreground drop-shadow" />
+        <Hotbar />
+        <Toast />
+        {!touch && !locked && !modal && <div className="absolute inset-x-0 top-[38%] text-center font-pixel text-lg text-foreground/90">Click to look around · WASD move · Space jump · E use · Right-click place · G guess word</div>}
+        {touch && !modal && <TouchControls />}
+        {modal?.kind === "sign" && <SignModal id={modal.id} />}
+        {modal?.kind === "guess" && <GuessModal />}
+      </>)}
+      {phase === "intro" && <EstimateScreen />}
+      {phase === "result" && <ResultScreen />}
+      {phase === "final" && <FinalScreen />}
+    </div>
+  );
+}

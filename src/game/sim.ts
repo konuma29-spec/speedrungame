@@ -1,0 +1,75 @@
+import { SIZE, TILES, B, WALL_H, type Layout } from "./maze";
+// Voxel world, y from -1 (floor) to WALL_H (ceiling). 1 = map block, 2 = placed block.
+const YL = WALL_H + 2;
+export class Voxels {
+  data = new Uint8Array(SIZE * SIZE * YL);
+  idx(x: number, y: number, z: number) { return ((y + 1) * SIZE + z) * SIZE + x; }
+  inside(x: number, y: number, z: number) { return x >= 0 && z >= 0 && x < SIZE && z < SIZE && y >= -1 && y <= WALL_H; }
+  get(x: number, y: number, z: number) { return this.inside(x, y, z) ? this.data[this.idx(x, y, z)] : 1; }
+  set(x: number, y: number, z: number, v: number) { if (this.inside(x, y, z)) this.data[this.idx(x, y, z)] = v; }
+  empty(x: number, y: number, z: number) { return this.inside(x, y, z) && this.data[this.idx(x, y, z)] === 0; }
+  exposed(x: number, y: number, z: number) {
+    return this.empty(x + 1, y, z) || this.empty(x - 1, y, z) || this.empty(x, y + 1, z) || this.empty(x, y - 1, z) || this.empty(x, y, z + 1) || this.empty(x, y, z - 1);
+  }
+}
+
+export function buildVoxels(layout: Layout) {
+  const v = new Voxels();
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
+    v.set(x, -1, z, 1); v.set(x, WALL_H, z, 1);
+    if (layout.tiles[Math.floor(z / B) * TILES + Math.floor(x / B)]) for (let y = 0; y < WALL_H; y++) v.set(x, y, z, 1);
+  }
+  return v;
+}
+
+export const PLAYER_R = 0.3, PLAYER_H = 1.7, EYE = 1.55;
+export const SPEED = 4.2, PATH_BOOST = 1.6, GRAVITY = 25, JUMP_V = 7.5;
+
+export function collides(v: Voxels, x: number, y: number, z: number) {
+  for (let bx = Math.floor(x - PLAYER_R); bx <= Math.floor(x + PLAYER_R - 1e-4); bx++)
+    for (let by = Math.floor(y); by <= Math.floor(y + PLAYER_H - 1e-4); by++)
+      for (let bz = Math.floor(z - PLAYER_R); bz <= Math.floor(z + PLAYER_R - 1e-4); bz++)
+        if (v.get(bx, by, bz)) return true;
+  return false;
+}
+
+export interface Body { x: number; y: number; z: number; vy: number; grounded: boolean }
+
+export function onPath(v: Voxels, p: Body) {
+  return p.grounded && v.get(Math.floor(p.x), Math.floor(p.y - 0.05), Math.floor(p.z)) === 2;
+}
+
+export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boolean, dt: number) {
+  const sp = SPEED * (onPath(v, p) ? PATH_BOOST : 1) * dt;
+  const tryAxis = (nx: number, nz: number) => {
+    if (!collides(v, nx, p.y, nz)) { p.x = nx; p.z = nz; return; }
+    if (p.grounded && !collides(v, nx, p.y + 1.001, nz) && !collides(v, p.x, p.y + 1.001, p.z)) { p.x = nx; p.z = nz; p.y = Math.floor(p.y) + 1; }
+  };
+  tryAxis(p.x + mx * sp, p.z);
+  tryAxis(p.x, p.z + mz * sp);
+  if (jump && p.grounded) { p.vy = JUMP_V; p.grounded = false; }
+  p.vy -= GRAVITY * dt;
+  const ny = p.y + p.vy * dt;
+  if (collides(v, p.x, ny, p.z)) {
+    if (p.vy < 0) { p.y = Math.floor(ny) + 1; p.grounded = true; if (collides(v, p.x, p.y, p.z)) p.y = Math.ceil(ny); }
+    p.vy = 0;
+  } else { p.y = ny; p.grounded = false; }
+}
+
+export function raycast(v: Voxels, o: [number, number, number], d: [number, number, number], max = 5) {
+  let prev: [number, number, number] | null = null;
+  let last = "";
+  for (let t = 0; t < max; t += 0.02) {
+    const c: [number, number, number] = [Math.floor(o[0] + d[0] * t), Math.floor(o[1] + d[1] * t), Math.floor(o[2] + d[2] * t)];
+    const k = c.join();
+    if (k === last) continue;
+    last = k;
+    if (v.get(...c)) return { hit: c, prev, type: v.get(...c) };
+    prev = c;
+  }
+  return null;
+}
+
+export function bodyOverlapsBlock(p: Body, c: [number, number, number]) {
+  return p.x + PLAYER_R > c[0] && p.x - PLAYER_R < c[0] + 1 && p.z + PLAYER_R > c[2] && p.z - PLAYER_R < c[2] + 1 && p.y + PLAYER_H > c[1] && p.y < c[1] + 1;
+}

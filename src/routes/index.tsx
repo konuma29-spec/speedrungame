@@ -1,23 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { GameCanvas } from "@/game/World";
+import { Hud } from "@/game/Hud";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  ssr: false,
+  head: () => ({
+    meta: [
+      { title: "Block Escape Room · Beat your own time estimate" },
+      { name: "description", content: "A first-person block maze escape room that trains time management: estimate, solve, escape." },
+      { property: "og:title", content: "Block Escape Room" },
+      { property: "og:description", content: "Estimate your time, collect 12 eyes, crack the word and reach the portal." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Game,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Game() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div id="game-root" className="relative h-dvh w-full overflow-hidden bg-background">
+      <GameCanvas />
+      <Hud />
     </div>
   );
 }
