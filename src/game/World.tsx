@@ -3,39 +3,67 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState } from "./store";
 import { input, hud } from "./input";
-import { makeBlockTextures, makeWoodTexture, makeSignTexture } from "./textures";
+import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture } from "./textures";
+import { binds, loadBinds } from "./keybinds";
 import { stepBody, raycast, bodyOverlapsBlock, EYE, type Body } from "./sim";
-import { WALL_H, SIZE } from "./maze";
-import { canExit } from "./rules";
+import { WALL_H, SIZE, wrap, wrapDelta } from "./maze";
+import { canExit, EYES_REQUIRED } from "./rules";
+
+// Player position in the base copy of the endless maze; copies around it are drawn when close.
+const view = { x: 0, z: 0 };
+const COPY_RANGE = 34;
+const OFFSETS: [number, number][] = [];
+for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) OFFSETS.push([i * SIZE, j * SIZE]);
+const near = (ox: number, oz: number) => {
+  const dx = Math.max(ox - view.x, 0, view.x - (ox + SIZE)), dz = Math.max(oz - view.z, 0, view.z - (oz + SIZE));
+  return Math.hypot(dx, dz) < COPY_RANGE;
+};
+function Copy({ ox, oz, children }: { ox: number; oz: number; children: React.ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => { if (g.current) g.current.visible = near(ox, oz); });
+  return <group ref={g} position={[ox, 0, oz]}>{children}</group>;
+}
+const portalCenter = () => { const p = game.layout.portal; return { x: Math.round((p.x - 3) / 4) * 4 + 3, z: Math.round((p.z - 3) / 4) * 4 + 3 }; };
 
 const VARIANTS = 7;
-const TINT = { floor: new THREE.Color("#b09a76"), wall: new THREE.Color("#8e8576"), ceil: new THREE.Color("#5e5649"), placed: new THREE.Color("#cfc7b8") };
+const TINT = { floor: new THREE.Color("#d9c7a8"), wall: new THREE.Color("#f2e8d8"), ceil: new THREE.Color("#a89c8a"), placed: new THREE.Color("#cfc7b8") };
 
 function Blocks() {
   const ver = useGame((s) => s.voxVersion);
-  const mats = useMemo(() => makeBlockTextures(VARIANTS).map((map) => new THREE.MeshLambertMaterial({ map })), []);
+  const placedMats = useMemo(() => makeBlockTextures(VARIANTS).map((map) => new THREE.MeshLambertMaterial({ map })), []);
+  const wallMat = useMemo(() => new THREE.MeshLambertMaterial({ map: makeWallTexture() }), []);
   const geom = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const wallRef = useRef<THREE.InstancedMesh>(null);
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
   useLayoutEffect(() => {
     const v = game.vox, counts = Array(VARIANTS).fill(0), m = new THREE.Matrix4(), c = new THREE.Color();
+    const wall = wallRef.current; let wc = 0;
     for (let y = -1; y <= WALL_H; y++) for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
       const t = v.get(x, y, z);
       if (!t || !v.exposed(x, y, z)) continue;
-      const vi = (x + 2 * z + 4 * (y + 1)) % VARIANTS;
-      const mesh = refs.current[vi]; if (!mesh) continue;
-      const i = counts[vi]++;
-      m.makeTranslation(x + 0.5, y + 0.5, z + 0.5); mesh.setMatrixAt(i, m);
-      c.copy(t === 2 ? TINT.placed : y < 0 ? TINT.floor : y === WALL_H ? TINT.ceil : TINT.wall);
-      c.multiplyScalar(0.85 + (((x * 73856093) ^ (z * 19349663) ^ (y * 83492791)) & 255) / 850);
-      mesh.setColorAt(i, c);
+      m.makeTranslation(x + 0.5, y + 0.5, z + 0.5);
+      const jitter = 0.92 + (((x * 73856093) ^ (z * 19349663) ^ (y * 83492791)) & 255) / 2000;
+      if (t === 2) {
+        const vi = (x + 2 * z + 4 * (y + 1)) % VARIANTS;
+        const mesh = refs.current[vi]; if (!mesh) continue;
+        const i = counts[vi]++;
+        mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.copy(TINT.placed).multiplyScalar(jitter));
+      } else if (wall) {
+        wall.setMatrixAt(wc, m);
+        wall.setColorAt(wc++, c.copy(y < 0 ? TINT.floor : y === WALL_H ? TINT.ceil : TINT.wall).multiplyScalar(jitter));
+      }
     }
+    if (wall) { wall.count = wc; wall.instanceMatrix.needsUpdate = true; if (wall.instanceColor) wall.instanceColor.needsUpdate = true; }
     refs.current.forEach((mesh, i) => {
       if (!mesh) return;
       mesh.count = counts[i]; mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
   }, [ver]);
-  return <>{mats.map((mat, i) => <instancedMesh key={i} ref={(el) => { refs.current[i] = el; }} args={[geom, mat, 2200]} frustumCulled={false} />)}</>;
+  return (<>
+    <instancedMesh ref={wallRef} args={[geom, wallMat, 12000]} frustumCulled={false} />
+    {placedMats.map((mat, i) => <instancedMesh key={i} ref={(el) => { refs.current[i] = el; }} args={[geom, mat, 400]} frustumCulled={false} />)}
+  </>);
 }
 
 function Chest({ id }: { id: number }) {
@@ -56,7 +84,6 @@ function Chest({ id }: { id: number }) {
       <group position={[def.torch.x, 1.55, def.torch.z]}>
         <mesh><boxGeometry args={[0.08, 0.4, 0.08]} /><meshLambertMaterial color="#6b4a22" /></mesh>
         <mesh position={[0, 0.25, 0]}><boxGeometry args={[0.1, 0.12, 0.1]} /><meshBasicMaterial color="#ffb347" /></mesh>
-        <pointLight color="#ffa84a" intensity={2.2} distance={6} decay={1.6} position={[0, 0.3, 0]} />
       </group>
     </group>
   );
@@ -73,16 +100,35 @@ function Sign({ id }: { id: number }) {
 }
 
 function Portal() {
-  const p = game.layout.portal;
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  const ready = useGame((s) => canExit(s.eyes));
-  useFrame(({ clock }) => { if (mat.current) mat.current.color.setHSL(0.76, 0.8, (ready ? 0.5 : 0.22) + Math.sin(clock.elapsedTime * 3) * 0.06); });
+  const c = portalCenter();
+  const eyes = useGame((s) => s.eyes);
+  const ready = canExit(eyes);
+  const tex = useMemo(() => makeVoidTexture(), []);
+  const beam = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    tex.offset.set(clock.elapsedTime * 0.03, clock.elapsedTime * 0.05);
+    if (beam.current) beam.current.opacity = 0.18 + Math.sin(clock.elapsedTime * 2) * 0.06;
+  });
+  // 12 frame blocks around a starry void, one eye slot per required eye.
+  const frames: { x: number; z: number; ry: number }[] = [];
+  for (const side of [0, 1, 2, 3]) for (const o of [-0.5, 0, 0.5]) {
+    const [x, z] = side === 0 ? [o, -0.82] : side === 1 ? [0.82, o] : side === 2 ? [-o, 0.82] : [-0.82, -o];
+    frames.push({ x, z, ry: side % 2 ? Math.PI / 2 : 0 });
+  }
   return (
-    <group position={[p.x, 0, p.z]} rotation-y={p.yaw}>
-      <mesh position={[0, 1.2, 0]}><planeGeometry args={[1.4, 2.2]} /><meshBasicMaterial ref={mat} side={THREE.DoubleSide} toneMapped={false} /></mesh>
-      {[-0.85, 0.85].map((x) => <mesh key={x} position={[x, 1.2, 0]}><boxGeometry args={[0.3, 2.4, 0.3]} /><meshLambertMaterial color="#1c1a18" /></mesh>)}
-      <mesh position={[0, 2.45, 0]}><boxGeometry args={[2, 0.3, 0.3]} /><meshLambertMaterial color="#1c1a18" /></mesh>
-      <pointLight color="#b46cff" intensity={ready ? 4 : 1.5} distance={7} position={[0, 1.4, 0.6]} />
+    <group position={[c.x, 0, c.z]}>
+      {frames.map((f, i) => (
+        <group key={i} position={[f.x, 0, f.z]} rotation-y={f.ry}>
+          <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.48, 0.4, 0.34]} /><meshLambertMaterial color="#cfd6a4" /></mesh>
+          <mesh position={[0, 0.405, 0]}><boxGeometry args={[0.4, 0.02, 0.26]} /><meshLambertMaterial color="#2f6b5a" /></mesh>
+          {i < Math.min(eyes, EYES_REQUIRED) && <mesh position={[0, 0.45, 0]}><boxGeometry args={[0.18, 0.08, 0.18]} /><meshBasicMaterial color="#4fd1a1" /></mesh>}
+        </group>
+      ))}
+      <mesh position={[0, 0.3, 0]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[1.3, 1.3]} />
+        <meshBasicMaterial map={tex} color={ready ? "#ffffff" : "#3a3a3a"} toneMapped={false} />
+      </mesh>
+      {ready && <mesh position={[0, WALL_H / 2, 0]}><boxGeometry args={[1.2, WALL_H, 1.2]} /><meshBasicMaterial ref={beam} color="#7ff0d0" transparent opacity={0.2} depthWrite={false} toneMapped={false} /></mesh>}
     </group>
   );
 }
@@ -106,13 +152,27 @@ function Player() {
     camera.rotation.order = "YXZ";
     const el = gl.domElement;
     const click = () => { const s = getState(); if (s.phase === "playing" && !s.modal && !document.pointerLockElement && matchMedia("(pointer: fine)").matches) el.requestPointerLock(); };
-    const move = (e: MouseEvent) => { if (document.pointerLockElement === el) { input.lookDX += e.movementX; input.lookDY += e.movementY; } };
-    const down = (e: MouseEvent) => { if (document.pointerLockElement !== el) return; input.actions.push(e.button === 2 ? "place" : "use"); };
-    const lock = () => setState({ locked: document.pointerLockElement === el });
+    // Browsers sometimes report a huge one-off jump in pointer lock; drop those so the view doesn't snap.
+    const move = (e: MouseEvent) => {
+      if (document.pointerLockElement !== el || Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return;
+      input.lookDX += e.movementX; input.lookDY += e.movementY;
+    };
+    const down = (e: MouseEvent) => {
+      if (document.pointerLockElement !== el) return;
+      const code = `Mouse${e.button}`; input.keys.add(code);
+      if (code === binds.place) input.actions.push("place");
+      else if (code === binds.breakBlock || code === binds.use) input.actions.push("use");
+    };
+    const up = (e: MouseEvent) => input.keys.delete(`Mouse${e.button}`);
+    const lock = () => {
+      const locked = document.pointerLockElement === el, s = getState();
+      setState({ locked });
+      if (!locked && s.phase === "playing" && !s.modal) setState({ modal: { kind: "menu" } }); // Esc opens the menu
+    };
     const ctx = (e: Event) => e.preventDefault();
     el.addEventListener("click", click); el.addEventListener("contextmenu", ctx);
-    document.addEventListener("mousemove", move); document.addEventListener("mousedown", down); document.addEventListener("pointerlockchange", lock);
-    return () => { el.removeEventListener("click", click); el.removeEventListener("contextmenu", ctx); document.removeEventListener("mousemove", move); document.removeEventListener("mousedown", down); document.removeEventListener("pointerlockchange", lock); };
+    document.addEventListener("mousemove", move); document.addEventListener("mousedown", down); document.addEventListener("mouseup", up); document.addEventListener("pointerlockchange", lock);
+    return () => { el.removeEventListener("click", click); el.removeEventListener("contextmenu", ctx); document.removeEventListener("mousemove", move); document.removeEventListener("mousedown", down); document.removeEventListener("mouseup", up); document.removeEventListener("pointerlockchange", lock); };
   }, [camera, gl]);
 
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, game, getState, setState }; }, []);
@@ -124,13 +184,15 @@ function Player() {
     const L = look.current, P = body.current, k = input.keys;
     if (active) {
       L.yaw -= input.lookDX * 0.0025; L.pitch = Math.max(-1.5, Math.min(1.5, L.pitch - input.lookDY * 0.0025));
-      let f = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0) + input.moveY;
-      let r = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0) + input.moveX;
+      let f = (k.has(binds.forward) ? 1 : 0) - (k.has(binds.back) ? 1 : 0) + input.moveY;
+      let r = (k.has(binds.right) ? 1 : 0) - (k.has(binds.left) ? 1 : 0) + input.moveX;
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
-      stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has("Space") || input.jump, dt);
+      stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint);
+      P.x = wrap(P.x); P.z = wrap(P.z);
     } else input.actions.length = 0;
     input.lookDX = input.lookDY = 0;
+    view.x = P.x; view.z = P.z;
     camera.position.set(P.x, P.y + EYE, P.z);
     camera.rotation.set(L.pitch, L.yaw, 0);
     camera.getWorldDirection(fwd);
@@ -138,7 +200,7 @@ function Player() {
     // hover target
     let best = "", bestD = 2.8;
     const check = (key: string, x: number, y: number, z: number) => {
-      const dx = x - camera.position.x, dy = y - camera.position.y, dz = z - camera.position.z, d = Math.hypot(dx, dy, dz);
+      const dx = wrapDelta(x - camera.position.x), dy = y - camera.position.y, dz = wrapDelta(z - camera.position.z), d = Math.hypot(dx, dy, dz);
       if (d < bestD && (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d > 0.82) { best = key; bestD = d; }
     };
     if (active) {
@@ -149,13 +211,19 @@ function Player() {
       hover.current = best;
       if (hud.prompt) hud.prompt.textContent = best.startsWith("c") ? "Click / E · open chest" : best.startsWith("s") ? "Click / E · solve sign" : "";
     }
-    if (active && k.has("KeyE")) { k.delete("KeyE"); input.actions.push("use"); }
 
     for (const a of input.actions.splice(0)) {
       if (a === "use" && hover.current) {
         const id = Number(hover.current.slice(1));
         if (hover.current[0] === "c") openChest(id); else openModal({ kind: "sign", id });
         continue;
+      }
+      // Looking down mid-jump: drop a block straight under your feet to climb.
+      if (a === "place" && !P.grounded && L.pitch < -0.9) {
+        const st = getState(), c: [number, number, number] = [Math.floor(P.x), Math.floor(P.y) - 1, Math.floor(P.z)];
+        if (st.selected === 0 && st.blocks > 0 && c[1] >= 0 && c[1] < WALL_H && !game.vox.get(...c) && !bodyOverlapsBlock(P, c)) {
+          game.vox.set(...c, 2); setState({ blocks: st.blocks - 1 }); bumpVox(); continue;
+        }
       }
       const hit = raycast(game.vox, [camera.position.x, camera.position.y, camera.position.z], [fwd.x, fwd.y, fwd.z], 5);
       if (!hit) continue;
@@ -169,14 +237,15 @@ function Player() {
     }
 
     // portal & waypoint
-    const pt = game.layout.portal;
-    const pd = Math.hypot(pt.x - P.x, pt.z - P.z);
-    if (active && pd < 1.1) {
+    const pc = portalCenter();
+    const pdx = wrapDelta(pc.x - P.x), pdz = wrapDelta(pc.z - P.z);
+    const pd = Math.hypot(pdx, pdz);
+    if (active && pd < 0.7 && P.y < 0.6) {
       if (canExit(s.eyes)) finishRound();
       else if (Date.now() - lastWarn.current > 3000) { lastWarn.current = Date.now(); toast(`The portal needs 12 eyes. You have ${s.eyes}.`); }
     }
     if (s.wordSolved && hud.arrow && hud.dist) {
-      let rel = Math.atan2(-(pt.x - P.x), -(pt.z - P.z)) - L.yaw;
+      let rel = Math.atan2(-pdx, -pdz) - L.yaw;
       rel = Math.atan2(Math.sin(rel), Math.cos(rel));
       hud.arrow.style.transform = `rotate(${-rel}rad)`;
       hud.dist.textContent = `${Math.round(pd)} blocks`;
@@ -193,13 +262,19 @@ function Ready() {
 
 export function GameCanvas() {
   useEffect(() => {
+    loadBinds();
     const kd = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       input.keys.add(e.code);
       const s = getState();
       if (s.phase !== "playing") return;
+      if (e.code === "Escape") { e.preventDefault(); setState({ modal: s.modal ? null : { kind: "menu" } }); return; }
+      if (s.modal) return;
+      if (e.code === binds.use || e.code === binds.breakBlock) input.actions.push("use");
+      if (e.code === binds.place) input.actions.push("place");
       if (/^Digit[1-9]$/.test(e.code)) setState({ selected: Number(e.code.slice(5)) - 1 });
-      if (e.code === "KeyG" && !s.modal) { e.preventDefault(); openModal({ kind: "guess" }); }
+      if (e.code === binds.guess) { e.preventDefault(); openModal({ kind: "guess" }); }
       if (e.code === "Space") e.preventDefault();
     };
     const ku = (e: KeyboardEvent) => input.keys.delete(e.code);
@@ -213,10 +288,14 @@ export function GameCanvas() {
       <color attach="background" args={["#100e0c"]} />
       <fog attach="fog" args={["#100e0c", 8, 30]} />
       <ambientLight intensity={1.3} color="#ffe3c2" />
-      <Blocks />
-      {game.layout.chests.map((c) => <Chest key={c.id} id={c.id} />)}
-      {game.layout.signs.map((s) => <Sign key={s.id} id={s.id} />)}
-      <Portal />
+      {OFFSETS.map(([ox, oz]) => (
+        <Copy key={`${ox},${oz}`} ox={ox} oz={oz}>
+          <Blocks />
+          {game.layout.chests.map((c) => <Chest key={c.id} id={c.id} />)}
+          {game.layout.signs.map((s) => <Sign key={s.id} id={s.id} />)}
+          <Portal />
+        </Copy>
+      ))}
       <Player />
       <Ready />
     </Canvas>

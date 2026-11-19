@@ -3,7 +3,8 @@ import { rng } from "./maze";
 
 function finish(c: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(c);
-  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  // Crisp up close, mipmapped far away so distant blocks don't shimmer when turning.
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -25,6 +26,31 @@ export function makeBlockTextures(n: number) {
     x.fillStyle = g(30); x.fillRect(0, 0, 32, 1); x.fillRect(0, 31, 32, 1); x.fillRect(0, 0, 1, 32); x.fillRect(31, 0, 1, 32);
     return finish(c);
   });
+}
+
+// The user's brick tile: dark mortar, one wide brick on top, two below, each bevelled (light top-left, dark bottom-right).
+export function makeWallTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 16;
+  const x = c.getContext("2d")!;
+  x.fillStyle = g(69); x.fillRect(0, 0, 16, 16);
+  const brick = (bx: number, by: number, w: number, h: number) => {
+    x.fillStyle = g(118); x.fillRect(bx, by, w, h);
+    x.fillStyle = g(135); x.fillRect(bx + 1, by + 1, w - 2, h - 2);
+    x.fillStyle = g(180); x.fillRect(bx, by, w, 1); x.fillRect(bx, by, 1, h);
+  };
+  brick(1, 1, 14, 5); brick(1, 7, 6, 8); brick(8, 7, 7, 8);
+  return finish(c);
+}
+
+// Starry void for the End-style portal; scrolled each frame.
+export function makeVoidTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d")!; const r = rng(99);
+  x.fillStyle = "#05060a"; x.fillRect(0, 0, 64, 64);
+  const cols = ["#1f6f5c", "#2fa88a", "#7ff0d0", "#3d4f8a", "#c8fff0"];
+  for (let k = 0; k < 90; k++) { x.fillStyle = cols[Math.floor(r() * cols.length)]; x.fillRect(Math.floor(r() * 64), Math.floor(r() * 64), 1, 1); }
+  const t = finish(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
 }
 
 export function makeWoodTexture() {

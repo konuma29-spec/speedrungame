@@ -8,7 +8,7 @@ export const DAILY_SEED = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 1
 const layout = generateLayout(DAILY_SEED);
 export const game = { layout, vox: buildVoxels(layout) };
 
-export type Modal = null | { kind: "sign"; id: number } | { kind: "guess" };
+export type Modal = null | { kind: "sign"; id: number } | { kind: "guess" } | { kind: "menu" };
 export interface S {
   phase: "intro" | "playing" | "result" | "final";
   round: 1 | 2;

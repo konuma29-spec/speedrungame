@@ -3,6 +3,7 @@ import { game, useGame, getState, setState, startRound, answerSign, guessWord, n
 import { hud, input } from "./input";
 import { elapsedMs, formatTime } from "./rules";
 import { loadBoard, saveEntry, type Entry } from "./leaderboard";
+import { ACTIONS, binds, keyName, resetBinds, setBind, type Action } from "./keybinds";
 
 function EyeIcon() {
   return (
@@ -45,6 +46,50 @@ function Hotbar() {
         </button>
       ))}
     </div>
+  );
+}
+
+function LetterRack() {
+  const letters = useGame((s) => s.letters);
+  return (
+    <div className="absolute bottom-12 left-1/2 flex -translate-x-1/2 gap-1 sm:bottom-[4.5rem]" aria-label="Letters found">
+      {letters.map((l, i) => (
+        <span key={i} className={`grid h-7 w-7 place-items-center border-2 bg-hud/60 font-pixel text-lg sm:h-9 sm:w-9 sm:text-2xl ${l ? "border-primary text-primary" : "border-hud/70 text-foreground/40"}`}>{l ?? "?"}</span>
+      ))}
+    </div>
+  );
+}
+
+function MenuModal() {
+  const [, bump] = useState(0);
+  const [waiting, setWaiting] = useState<Action | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    const done = (code: string) => { setBind(waiting, code); setWaiting(null); bump((n) => n + 1); };
+    const kd = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== "Escape") done(e.code); else setWaiting(null); };
+    const md = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); done(`Mouse${e.button}`); };
+    const ctx = (e: Event) => e.preventDefault();
+    const t = setTimeout(() => { addEventListener("mousedown", md, true); }, 0);
+    addEventListener("keydown", kd, true); addEventListener("contextmenu", ctx, true);
+    return () => { clearTimeout(t); removeEventListener("keydown", kd, true); removeEventListener("mousedown", md, true); removeEventListener("contextmenu", ctx, true); };
+  }, [waiting]);
+  return (
+    <Modal>
+      <h2 className="mb-1 font-pixel text-2xl">Paused · Controls</h2>
+      <p className="mb-3 font-mono text-lg text-muted-foreground">The timer keeps running. Click a control, then press a key or mouse button.</p>
+      <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+        {ACTIONS.map((a) => (
+          <div key={a.id} className="flex items-center justify-between gap-2 font-mono text-xl">
+            <span>{a.label}</span>
+            <button onClick={() => setWaiting(a.id)} className={`min-w-32 border-2 px-2 py-0.5 font-pixel text-base ${waiting === a.id ? "border-primary text-primary" : "border-panel-edge bg-hud/60"}`}>
+              {waiting === a.id ? "Press a key…" : keyName(binds[a.id])}
+            </button>
+          </div>
+        ))}
+      </div>
+      <button onClick={() => { resetBinds(); bump((n) => n + 1); }} className="mt-3 w-full border-2 border-panel-edge py-1 font-pixel">Reset to defaults</button>
+      <button onClick={() => setState({ modal: null })} className="mt-2 w-full bg-primary py-2 font-pixel text-primary-foreground">Resume</button>
+    </Modal>
   );
 }
 
@@ -120,10 +165,10 @@ function EstimateScreen() {
       <h1 className="font-pixel text-4xl text-primary sm:text-5xl">Block Escape Room</h1>
       <p className="mt-1 font-mono text-xl text-muted-foreground">Round {round} of 2{round === 2 ? " · this run goes on the leaderboard" : " · practice run"}</p>
       <ul className="my-4 space-y-1 font-mono text-xl">
-        <li>Find 12 eyes in the chests, then reach the portal.</li>
+        <li>Find 12 eyes in the chests, then step into the portal. The maze never ends: it repeats in every direction.</li>
         <li>Solve the 6 math signs. The answers' letters spell a word.</li>
         <li>Guess the word (G) to get a waypoint. Wrong guess: +30 s.</li>
-        <li>Place stone (right-click) to mark your path. You run faster on it.</li>
+        <li>Place stone (right-click) to mark your path. You run faster on it. Sprint (Shift) and sprint-jump to go even faster.</li>
       </ul>
       {round === 2 && <p className="mb-3 font-mono text-xl">Round 1: you guessed {formatTime(est[0])}, it took {formatTime(times[0])}.</p>}
       <p className="font-pixel text-lg">How long will it take you?</p>
@@ -197,6 +242,7 @@ function TouchControls() {
   const base = useRef<{ id: number; x: number; y: number } | null>(null);
   const lookT = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [sprint, setSprint] = useState(input.sprint);
   const btn = "pointer-events-auto grid h-14 w-14 place-items-center rounded-full border-2 border-panel-edge bg-hud/60 font-pixel text-xs text-foreground";
   return (
     <>
@@ -212,6 +258,8 @@ function TouchControls() {
       <div className="pointer-events-none absolute bottom-20 right-4 grid grid-cols-2 gap-2">
         <button className={btn} onTouchStart={() => input.actions.push("use")}>Use</button>
         <button className={btn} onTouchStart={() => input.actions.push("place")}>Place</button>
+        <button className={`${btn} ${sprint ? "border-primary text-primary" : ""}`} onClick={() => { input.sprint = !input.sprint; setSprint(input.sprint); }}>Sprint</button>
+        <button className={btn} onClick={() => setState({ modal: { kind: "menu" } })}>Menu</button>
         <button className={btn} onTouchStart={() => (input.jump = true)} onTouchEnd={() => (input.jump = false)}>Jump</button>
         <button className={btn} onClick={() => setState({ modal: { kind: "guess" } })}>Word</button>
       </div>
@@ -233,12 +281,14 @@ export function Hud() {
         <Waypoint />
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl leading-none text-foreground/90">+</div>
         <div ref={(el) => { hud.prompt = el; }} className="absolute left-1/2 top-[56%] -translate-x-1/2 font-mono text-xl text-foreground drop-shadow" />
+        <LetterRack />
         <Hotbar />
         <Toast />
-        {!touch && !locked && !modal && <div className="absolute inset-x-0 top-[38%] text-center font-pixel text-lg text-foreground/90">Click to look around · WASD move · Space jump · E use · Right-click place · G guess word</div>}
+        {!touch && !locked && !modal && <div className="absolute inset-x-0 top-[38%] text-center font-pixel text-lg text-foreground/90">Click to look around · {keyName(binds.forward)}{keyName(binds.left)}{keyName(binds.back)}{keyName(binds.right)} move · {keyName(binds.sprint)} sprint · {keyName(binds.jump)} jump · {keyName(binds.place)} place · Esc controls</div>}
         {touch && !modal && <TouchControls />}
         {modal?.kind === "sign" && <SignModal id={modal.id} />}
         {modal?.kind === "guess" && <GuessModal />}
+        {modal?.kind === "menu" && <MenuModal />}
       </>)}
       {phase === "intro" && <EstimateScreen />}
       {phase === "result" && <ResultScreen />}

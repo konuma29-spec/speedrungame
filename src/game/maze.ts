@@ -3,8 +3,9 @@ export const CELLS = 9;
 export const B = 2; // blocks per tile
 export const TILES = CELLS * 2 + 1;
 export const SIZE = TILES * B;
-export const WALL_H = 3;
-export const CHEST_COUNT = 12;
+export const WALL_H = 5;
+export const CHEST_COUNT = 20;
+export const EXTRA_OPENINGS = 18; // knocked-out walls so paths loop
 export const SIGN_COUNT = 6;
 
 export function rng(seed: number) {
@@ -32,6 +33,10 @@ export interface Layout {
   signs: SignDef[];
 }
 
+// Wrap a world coordinate into the base copy of the endless maze.
+export const wrap = (n: number) => ((n % SIZE) + SIZE) % SIZE;
+// Shortest signed distance between two coordinates on the wrapping maze.
+export const wrapDelta = (d: number) => d - Math.round(d / SIZE) * SIZE;
 export const cellCenter = (c: number) => c * 4 + 3;
 const yawFor = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 
@@ -83,6 +88,17 @@ export function generateLayout(seed: number): Layout {
     open(2 * cx + 1 + dx, 2 * cz + 1 + dz);
     open(2 * nx + 1, 2 * nz + 1);
     stack.push([nx, nz]);
+  }
+  // knock out extra walls so the maze loops into open rooms
+  for (let k = 0, tries = 0; k < EXTRA_OPENINGS && tries < 500; tries++) {
+    const tx = 1 + Math.floor(r() * (TILES - 2)), tz = 1 + Math.floor(r() * (TILES - 2));
+    if (isOpen(tx, tz) || (tx + tz) % 2 === 0) continue;
+    if ((tx % 2 === 0 && isOpen(tx - 1, tz) && isOpen(tx + 1, tz)) || (tz % 2 === 0 && isOpen(tx, tz - 1) && isOpen(tx, tz + 1))) { open(tx, tz); k++; }
+  }
+  // open the outer edge in a few places: the maze tiles endlessly, so these lead into the next copy
+  for (let k = 0; k < 3; k++) {
+    const a = 2 * Math.floor(r() * CELLS) + 1, b = 2 * Math.floor(r() * CELLS) + 1;
+    open(0, a); open(TILES - 1, a); open(b, 0); open(b, TILES - 1);
   }
   const openDirs = (cx: number, cz: number) => DIRS.filter(([dx, dz]) => isOpen(2 * cx + 1 + dx, 2 * cz + 1 + dz));
   const wallDirs = (cx: number, cz: number) => DIRS.filter(([dx, dz]) => !isOpen(2 * cx + 1 + dx, 2 * cz + 1 + dz));
