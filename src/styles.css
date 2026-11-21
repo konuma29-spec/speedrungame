@@ -80,12 +80,21 @@
   --color-waypoint-soft: var(--waypoint-soft);
   --color-stone: var(--stone);
   --color-stone-light: var(--stone-light);
+  --color-guess-correct: var(--guess-correct);
+  --color-guess-present: var(--guess-present);
+  --color-guess-absent: var(--guess-absent);
   --font-pixel: "Silkscreen", monospace;
   --font-mono: "VT323", monospace;
   --shadow-waypoint: 0 0 18px color-mix(in oklab, var(--waypoint) 70%, transparent);
 }
 
 :root {
+  --guess-correct: oklch(0.52 0.12 150);
+  --guess-present: oklch(0.65 0.12 85);
+  --guess-absent: oklch(0.34 0.01 250);
+  --eye-dark: oklch(0.26 0.04 180);
+  --eye-light: oklch(0.88 0.06 165);
+  --eye-iris: oklch(0.60 0.13 135);
   --radius: 0;
   --background: oklch(0.17 0.01 60);
   --foreground: oklch(0.93 0.02 85);
@@ -135,3 +144,10 @@
 .hud-panel { position: absolute; background: color-mix(in oklab, var(--hud) 70%, transparent); color: var(--foreground); padding: 0.35rem 0.9rem; font-family: var(--font-pixel); }
 .vignette { background: radial-gradient(ellipse at center, transparent 45%, color-mix(in oklab, var(--hud) 75%, transparent) 100%); }
 canvas { image-rendering: pixelated; }
+
+.word-tile { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex-shrink: 0; border: 2px solid var(--panel-edge); background: var(--hud); color: var(--foreground); font-family: var(--font-pixel); font-size: 1.25rem; }
+.word-correct { background: var(--guess-correct); border-color: var(--guess-correct); }
+.word-present { background: var(--guess-present); border-color: var(--guess-present); }
+.word-absent { background: var(--guess-absent); border-color: var(--guess-absent); }
+.eye-item { background: linear-gradient(135deg, var(--eye-light), var(--eye) 55%, var(--eye-dark)); clip-path: polygon(25% 0,75% 0,75% 12%,88% 12%,88% 25%,100% 25%,100% 75%,88% 75%,88% 88%,75% 88%,75% 100%,25% 100%,25% 88%,12% 88%,12% 75%,0 75%,0 25%,12% 25%,12% 12%,25% 12%); }
+.eye-item::after { content: ""; position: absolute; inset: 25% 32%; background: var(--eye-dark); border: 3px solid var(--eye-iris); }

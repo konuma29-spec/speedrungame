@@ -1,9 +1,8 @@
 # Roadmap
-- [ ] Wall/floor/ceiling use user's brick texture; hotbar + placed blocks keep old texture
-- [ ] Esc menu with rebindable keys
-- [ ] Fix screen glitch when turning
-- [ ] More chests + never-ending rooms (maze repeats in every direction)
-- [ ] Sprint key/button, sprint-jump boost, place block under yourself
-- [ ] Ceiling 2 blocks taller
-- [ ] Found letters above hotbar
-- [ ] End-style portal
+- [x] Existing brick surfaces, controls menu, taller ceiling and letter rack
+- [ ] Sprint-jump placement underneath/nearby without auto-step or chest overlap
+- [ ] Wordle feedback/history and mandatory word solution before escape
+- [ ] Eye inventory, manual insertion and screenshot-matched lit/unlit portal
+- [ ] One original portal in endless rooms, fewer chests and a fresh word per game
+- [ ] Round-one tips and accessible device-local leaderboard
+- [ ] Rule tests and desktop/mobile game verification

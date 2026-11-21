@@ -1,15 +1,15 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState } from "./store";
+import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord } from "./store";
 import { input, hud } from "./input";
-import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture } from "./textures";
+import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture } from "./textures";
 import { binds, loadBinds } from "./keybinds";
-import { stepBody, raycast, bodyOverlapsBlock, EYE, type Body } from "./sim";
+import { stepBody, raycast, canPlaceBlock, underfootBlock, EYE, type Body } from "./sim";
 import { WALL_H, SIZE, wrap, wrapDelta } from "./maze";
-import { canExit, EYES_REQUIRED } from "./rules";
+import { canExit, portalLit, PORTAL_FRAMES } from "./rules";
 
-// Player position in the base copy of the endless maze; copies around it are drawn when close.
+// Absolute player position; surrounding maze copies are drawn when close.
 const view = { x: 0, z: 0 };
 const COPY_RANGE = 34;
 const OFFSETS: [number, number][] = [];
@@ -20,7 +20,7 @@ const near = (ox: number, oz: number) => {
 };
 function Copy({ ox, oz, children }: { ox: number; oz: number; children: React.ReactNode }) {
   const g = useRef<THREE.Group>(null);
-  useFrame(() => { if (g.current) g.current.visible = near(ox, oz); });
+  useFrame(() => { if (g.current) { const cx = Math.floor(view.x / SIZE) * SIZE + ox, cz = Math.floor(view.z / SIZE) * SIZE + oz; g.current.position.set(cx, 0, cz); g.current.visible = near(cx, cz); } });
   return <group ref={g} position={[ox, 0, oz]}>{children}</group>;
 }
 const portalCenter = () => { const p = game.layout.portal; return { x: Math.round((p.x - 3) / 4) * 4 + 3, z: Math.round((p.z - 3) / 4) * 4 + 3 }; };
@@ -101,34 +101,26 @@ function Sign({ id }: { id: number }) {
 
 function Portal() {
   const c = portalCenter();
-  const eyes = useGame((s) => s.eyes);
-  const ready = canExit(eyes);
+  const sockets = useGame((s) => s.sockets);
+  const ready = portalLit(sockets.filter(Boolean).length);
   const tex = useMemo(() => makeVoidTexture(), []);
-  const beam = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame(({ clock }) => {
-    tex.offset.set(clock.elapsedTime * 0.03, clock.elapsedTime * 0.05);
-    if (beam.current) beam.current.opacity = 0.18 + Math.sin(clock.elapsedTime * 2) * 0.06;
-  });
-  // 12 frame blocks around a starry void, one eye slot per required eye.
-  const frames: { x: number; z: number; ry: number }[] = [];
-  for (const side of [0, 1, 2, 3]) for (const o of [-0.5, 0, 0.5]) {
-    const [x, z] = side === 0 ? [o, -0.82] : side === 1 ? [0.82, o] : side === 2 ? [-o, 0.82] : [-0.82, -o];
-    frames.push({ x, z, ry: side % 2 ? Math.PI / 2 : 0 });
-  }
+  const eye = useMemo(() => makeEyeTexture(), []);
+  const top = useMemo(() => makePortalTexture(true), []);
+  const side = useMemo(() => makePortalTexture(false), []);
+  useFrame(({ clock }) => { tex.offset.set(clock.elapsedTime * 0.004, clock.elapsedTime * 0.006); });
   return (
     <group position={[c.x, 0, c.z]}>
-      {frames.map((f, i) => (
-        <group key={i} position={[f.x, 0, f.z]} rotation-y={f.ry}>
-          <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.48, 0.4, 0.34]} /><meshLambertMaterial color="#cfd6a4" /></mesh>
-          <mesh position={[0, 0.405, 0]}><boxGeometry args={[0.4, 0.02, 0.26]} /><meshLambertMaterial color="#2f6b5a" /></mesh>
-          {i < Math.min(eyes, EYES_REQUIRED) && <mesh position={[0, 0.45, 0]}><boxGeometry args={[0.18, 0.08, 0.18]} /><meshBasicMaterial color="#4fd1a1" /></mesh>}
+      {PORTAL_FRAMES.map((f, i) => (
+        <group key={i} position={[f.x, 0, f.z]}>
+          <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.7, 0.4, 0.7]} /><meshLambertMaterial map={side} /></mesh>
+          <mesh position={[0, 0.401, 0]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.7, 0.7]} /><meshLambertMaterial map={top} /></mesh>
+          {sockets[i] && <>
+            <mesh position={[0, 0.48, 0]}><boxGeometry args={[0.37, 0.16, 0.37]} /><meshLambertMaterial map={side} /></mesh>
+            <mesh position={[0, 0.565, 0]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.37, 0.37]} /><meshBasicMaterial map={eye} transparent /></mesh>
+          </>}
         </group>
       ))}
-      <mesh position={[0, 0.3, 0]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[1.3, 1.3]} />
-        <meshBasicMaterial map={tex} color={ready ? "#ffffff" : "#3a3a3a"} toneMapped={false} />
-      </mesh>
-      {ready && <mesh position={[0, WALL_H / 2, 0]}><boxGeometry args={[1.2, WALL_H, 1.2]} /><meshBasicMaterial ref={beam} color="#7ff0d0" transparent opacity={0.2} depthWrite={false} toneMapped={false} /></mesh>}
+      {ready && <mesh position={[0, 0.41, 0]} rotation-x={-Math.PI / 2}><planeGeometry args={[2.1, 2.1]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>}
     </group>
   );
 }
@@ -175,7 +167,7 @@ function Player() {
     return () => { el.removeEventListener("click", click); el.removeEventListener("contextmenu", ctx); document.removeEventListener("mousemove", move); document.removeEventListener("mousedown", down); document.removeEventListener("mouseup", up); document.removeEventListener("pointerlockchange", lock); };
   }, [camera, gl]);
 
-  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, game, getState, setState }; }, []);
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, input, game, getState, setState, startRound, openChest, answerSign, guessWord, insertEye, finishRound, sim: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) stepBody(game.vox, body.current, 0, 0, false, 1 / 60); } }; }, []);
   const fwd = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -189,7 +181,7 @@ function Player() {
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
       stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint);
-      P.x = wrap(P.x); P.z = wrap(P.z);
+      // Keep absolute coordinates: the waypoint returns to the one original portal.
     } else input.actions.length = 0;
     input.lookDX = input.lookDY = 0;
     view.x = P.x; view.z = P.z;
@@ -206,22 +198,25 @@ function Player() {
     if (active) {
       game.layout.chests.forEach((c) => !s.opened[c.id] && check(`c${c.id}`, c.x, 0.4, c.z));
       game.layout.signs.forEach((g) => check(`s${g.id}`, g.x, 1.6, g.z));
+      const pc = portalCenter();
+      if (Math.hypot(P.x - pc.x, P.z - pc.z) < 4) PORTAL_FRAMES.forEach((f, i) => { if (!s.sockets[i]) check(`p${i}`, pc.x + f.x, 0.45, pc.z + f.z); });
     }
     if (best !== hover.current) {
       hover.current = best;
-      if (hud.prompt) hud.prompt.textContent = best.startsWith("c") ? "Click / E · open chest" : best.startsWith("s") ? "Click / E · solve sign" : "";
+      if (hud.prompt) hud.prompt.textContent = best.startsWith("c") ? "Click / E · open chest" : best.startsWith("s") ? "Click / E · solve sign" : best.startsWith("p") ? "Use · insert eye" : "";
     }
 
     for (const a of input.actions.splice(0)) {
+      if (hover.current.startsWith("p") && (a === "use" || a === "place")) { insertEye(Number(hover.current.slice(1))); continue; }
       if (a === "use" && hover.current) {
         const id = Number(hover.current.slice(1));
         if (hover.current[0] === "c") openChest(id); else openModal({ kind: "sign", id });
         continue;
       }
       // Looking down mid-jump: drop a block straight under your feet to climb.
-      if (a === "place" && !P.grounded && L.pitch < -0.9) {
-        const st = getState(), c: [number, number, number] = [Math.floor(P.x), Math.floor(P.y) - 1, Math.floor(P.z)];
-        if (st.selected === 0 && st.blocks > 0 && c[1] >= 0 && c[1] < WALL_H && !game.vox.get(...c) && !bodyOverlapsBlock(P, c)) {
+      if (a === "place" && !P.grounded && L.pitch < -0.35) {
+        const st = getState(), c: [number, number, number] = underfootBlock(P);
+        if (st.selected === 0 && st.blocks > 0 && canPlaceBlock(game.vox, P, c, game.layout)) {
           game.vox.set(...c, 2); setState({ blocks: st.blocks - 1 }); bumpVox(); continue;
         }
       }
@@ -231,18 +226,18 @@ function Player() {
       if (a === "place" && hit.prev) {
         const st = getState();
         if (st.selected !== 0 || st.blocks <= 0) { toast(st.blocks <= 0 ? "No blocks left. Break one to get it back." : "Select slot 1 to place stone"); continue; }
-        if (hit.prev[1] < 0 || hit.prev[1] >= WALL_H || bodyOverlapsBlock(P, hit.prev)) continue;
+        if (!canPlaceBlock(game.vox, P, hit.prev, game.layout)) continue;
         game.vox.set(...hit.prev, 2); setState({ blocks: st.blocks - 1 }); bumpVox();
       }
     }
 
     // portal & waypoint
     const pc = portalCenter();
-    const pdx = wrapDelta(pc.x - P.x), pdz = wrapDelta(pc.z - P.z);
+    const pdx = pc.x - P.x, pdz = pc.z - P.z;
     const pd = Math.hypot(pdx, pdz);
     if (active && pd < 0.7 && P.y < 0.6) {
-      if (canExit(s.eyes)) finishRound();
-      else if (Date.now() - lastWarn.current > 3000) { lastWarn.current = Date.now(); toast(`The portal needs 12 eyes. You have ${s.eyes}.`); }
+      if (canExit(s.sockets.filter(Boolean).length, s.wordSolved)) finishRound();
+      else if (Date.now() - lastWarn.current > 3000) { lastWarn.current = Date.now(); toast(!s.wordSolved ? "Guess the word before escaping." : "Insert all 12 eyes yourself to light the portal."); }
     }
     if (s.wordSolved && hud.arrow && hud.dist) {
       let rel = Math.atan2(-pdx, -pdz) - L.yaw;
@@ -261,6 +256,7 @@ function Ready() {
 }
 
 export function GameCanvas() {
+  const epoch = useGame((s) => s.estimates.length);
   useEffect(() => {
     loadBinds();
     const kd = (e: KeyboardEvent) => {
@@ -269,7 +265,7 @@ export function GameCanvas() {
       input.keys.add(e.code);
       const s = getState();
       if (s.phase !== "playing") return;
-      if (e.code === "Escape") { e.preventDefault(); setState({ modal: s.modal ? null : { kind: "menu" } }); return; }
+      if (e.code === "Escape") { e.preventDefault(); if (s.modal) closeModal(); else openModal({ kind: "menu" }); return; }
       if (s.modal) return;
       if (e.code === binds.use || e.code === binds.breakBlock) input.actions.push("use");
       if (e.code === binds.place) input.actions.push("place");
@@ -289,13 +285,13 @@ export function GameCanvas() {
       <fog attach="fog" args={["#100e0c", 8, 30]} />
       <ambientLight intensity={1.3} color="#ffe3c2" />
       {OFFSETS.map(([ox, oz]) => (
-        <Copy key={`${ox},${oz}`} ox={ox} oz={oz}>
+        <Copy key={`${epoch}:${ox},${oz}`} ox={ox} oz={oz}>
           <Blocks />
           {game.layout.chests.map((c) => <Chest key={c.id} id={c.id} />)}
           {game.layout.signs.map((s) => <Sign key={s.id} id={s.id} />)}
-          <Portal />
         </Copy>
       ))}
+      <Portal key={`portal:${epoch}`} />
       <Player />
       <Ready />
     </Canvas>

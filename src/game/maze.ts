@@ -4,7 +4,7 @@ export const B = 2; // blocks per tile
 export const TILES = CELLS * 2 + 1;
 export const SIZE = TILES * B;
 export const WALL_H = 5;
-export const CHEST_COUNT = 20;
+export const CHEST_COUNT = 14;
 export const EXTRA_OPENINGS = 18; // knocked-out walls so paths loop
 export const SIGN_COUNT = 6;
 
@@ -109,7 +109,9 @@ export function generateLayout(seed: number): Layout {
   const q: [number, number][] = [[0, 0]];
   let far: [number, number] = [0, 0];
   while (q.length) {
-    const [cx, cz] = q.shift()!;
+    const next = q.shift();
+    if (!next) break;
+    const [cx, cz] = next;
     if (dist[cz * CELLS + cx] > dist[far[1] * CELLS + far[0]]) far = [cx, cz];
     for (const [dx, dz] of openDirs(cx, cz)) {
       const i = (cz + dz) * CELLS + cx + dx;
@@ -137,6 +139,9 @@ export function generateLayout(seed: number): Layout {
   });
   const sd = openDirs(0, 0)[0];
   const pd = openDirs(far[0], far[1])[0];
+  // A single spacious portal room in the original tile.
+  for (let z = Math.max(1, far[1] * 2); z <= Math.min(TILES - 2, far[1] * 2 + 2); z++)
+    for (let x = Math.max(1, far[0] * 2); x <= Math.min(TILES - 2, far[0] * 2 + 2); x++) open(x, z);
   return {
     word, tiles, chests, signs,
     start: { x: 3, z: 3, yaw: yawFor(sd[0], sd[1]) },

@@ -14,7 +14,7 @@ const g = (v: number) => `rgb(${v},${v},${v})`;
 export function makeBlockTextures(n: number) {
   return Array.from({ length: n }, (_, i) => {
     const c = document.createElement("canvas"); c.width = c.height = 32;
-    const x = c.getContext("2d")!; const r = rng(i * 977 + 13);
+    const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable"); const r = rng(i * 977 + 13);
     x.fillStyle = g(205 + Math.floor(r() * 20)); x.fillRect(0, 0, 32, 32);
     for (let k = 0; k < 6 + i; k++) {
       x.fillStyle = g(150 + Math.floor(r() * 100));
@@ -31,7 +31,7 @@ export function makeBlockTextures(n: number) {
 // The user's brick tile: dark mortar, one wide brick on top, two below, each bevelled (light top-left, dark bottom-right).
 export function makeWallTexture() {
   const c = document.createElement("canvas"); c.width = c.height = 16;
-  const x = c.getContext("2d")!;
+  const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable");
   x.fillStyle = g(69); x.fillRect(0, 0, 16, 16);
   const brick = (bx: number, by: number, w: number, h: number) => {
     x.fillStyle = g(118); x.fillRect(bx, by, w, h);
@@ -44,18 +44,18 @@ export function makeWallTexture() {
 
 // Starry void for the End-style portal; scrolled each frame.
 export function makeVoidTexture() {
-  const c = document.createElement("canvas"); c.width = c.height = 64;
-  const x = c.getContext("2d")!; const r = rng(99);
-  x.fillStyle = "#05060a"; x.fillRect(0, 0, 64, 64);
-  const cols = ["#1f6f5c", "#2fa88a", "#7ff0d0", "#3d4f8a", "#c8fff0"];
-  for (let k = 0; k < 90; k++) { x.fillStyle = cols[Math.floor(r() * cols.length)]; x.fillRect(Math.floor(r() * 64), Math.floor(r() * 64), 1, 1); }
-  const t = finish(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable"); const r = rng(99);
+  x.fillStyle = "#030411"; x.fillRect(0, 0, 128, 128);
+  const cols = ["#101a30", "#163537", "#243458", "#367077", "#758080"];
+  for (let k = 0; k < 3000; k++) { x.fillStyle = cols[Math.floor(r() * cols.length)]; x.globalAlpha = 0.15 + r() * 0.55; x.fillRect(Math.floor(r() * 128), Math.floor(r() * 128), 1, 1); }
+  const t = finish(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 
 export function makeWoodTexture() {
   const c = document.createElement("canvas"); c.width = c.height = 16;
-  const x = c.getContext("2d")!; const r = rng(7);
+  const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable"); const r = rng(7);
   x.fillStyle = "#a8702a"; x.fillRect(0, 0, 16, 16);
   for (let y = 0; y < 16; y += 4) { x.fillStyle = "#7a4e1c"; x.fillRect(0, y, 16, 1); }
   for (let k = 0; k < 14; k++) { x.fillStyle = r() < 0.5 ? "#c08436" : "#8d5b22"; x.fillRect(Math.floor(r() * 15), Math.floor(r() * 16), 2, 1); }
@@ -65,7 +65,7 @@ export function makeWoodTexture() {
 
 export function makeSignTexture(question: string, choices: { letter: string; value: number }[], n: number) {
   const c = document.createElement("canvas"); c.width = 256; c.height = 192;
-  const x = c.getContext("2d")!;
+  const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable");
   x.fillStyle = "#141516"; x.fillRect(0, 0, 256, 192);
   x.strokeStyle = "#3a3c3e"; x.lineWidth = 8; x.strokeRect(4, 4, 248, 184);
   x.fillStyle = "#6b6e70"; x.font = "16px monospace"; x.fillText(`#${n}`, 14, 26);
@@ -79,4 +79,33 @@ export function makeSignTexture(question: string, choices: { letter: string; val
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+
+export function makePortalTexture(top: boolean) {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable");
+  const r = rng(top ? 32 : 14);
+  x.fillStyle = "#163b3a"; x.fillRect(0, 0, 32, 32);
+  for (let i = 0; i < 90; i++) { x.fillStyle = r() < 0.5 ? "#39715a" : "#092c30"; x.fillRect(Math.floor(r()*16)*2, Math.floor(r()*16)*2, 2, 2); }
+  if (top) {
+    x.fillStyle = "#b8ba79"; x.fillRect(4,4,24,24);
+    x.fillStyle = "#f1ecaa"; x.fillRect(6,6,20,20);
+    x.fillStyle = "#082727"; x.fillRect(9,9,14,14);
+    x.fillStyle = "#607557"; x.fillRect(10,10,12,12);
+    x.fillStyle = "#122c28"; x.fillRect(12,12,8,8);
+  } else {
+    x.fillStyle = "#b8ba79"; x.fillRect(3, 8, 26, 3); x.fillRect(6, 20, 20, 2);
+  }
+  return finish(c);
+}
+export function makeEyeTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 16;
+  const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable");
+  x.fillStyle = "#0e3033"; x.fillRect(2,2,12,12);
+  x.fillStyle = "#75b2a1"; x.fillRect(3,4,10,8); x.fillRect(5,2,6,12);
+  x.fillStyle = "#b3e0c8"; x.fillRect(4,4,4,2);
+  x.fillStyle = "#679743"; x.fillRect(6,5,5,7);
+  x.fillStyle = "#132919"; x.fillRect(7,6,3,5);
+  return finish(c);
 }

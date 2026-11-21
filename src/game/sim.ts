@@ -24,7 +24,7 @@ export function buildVoxels(layout: Layout) {
 }
 
 export const PLAYER_R = 0.3, PLAYER_H = 1.7, EYE = 1.55;
-export const SPEED = 4.2, PATH_BOOST = 1.6, SPRINT = 1.4, SPRINT_JUMP = 1.3, GRAVITY = 25, JUMP_V = 7.5;
+export const SPEED = 4.2, PATH_BOOST = 1.6, SPRINT = 1.4, SPRINT_JUMP = 1.3, GRAVITY = 25, JUMP_V = 9;
 
 export function collides(v: Voxels, x: number, y: number, z: number) {
   for (let bx = Math.floor(x - PLAYER_R); bx <= Math.floor(x + PLAYER_R - 1e-4); bx++)
@@ -50,7 +50,6 @@ export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boole
   const sp = moveSpeed(v, p, sprint) * dt;
   const tryAxis = (nx: number, nz: number) => {
     if (!collides(v, nx, p.y, nz)) { p.x = nx; p.z = nz; return; }
-    if (p.grounded && !collides(v, nx, p.y + 1.001, nz) && !collides(v, p.x, p.y + 1.001, p.z)) { p.x = nx; p.z = nz; p.y = Math.floor(p.y) + 1; }
   };
   tryAxis(p.x + mx * sp, p.z);
   tryAxis(p.x, p.z + mz * sp);
@@ -79,4 +78,15 @@ export function raycast(v: Voxels, o: [number, number, number], d: [number, numb
 
 export function bodyOverlapsBlock(p: Body, c: [number, number, number]) {
   return p.x + PLAYER_R > c[0] && p.x - PLAYER_R < c[0] + 1 && p.z + PLAYER_R > c[2] && p.z - PLAYER_R < c[2] + 1 && p.y + PLAYER_H > c[1] && p.y < c[1] + 1;
+}
+
+export function canPlaceBlock(v: Voxels, p: Body, c: [number, number, number], layout: Layout) {
+  if (c[1] < 0 || c[1] >= WALL_H || !v.empty(...c) || bodyOverlapsBlock(p, c)) return false;
+  return !layout.chests.some((ch) => {
+    const x = wrap(c[0]), z = wrap(c[2]);
+    return c[1] === 0 && x + 1 > ch.x - 0.42 && x < ch.x + 0.42 && z + 1 > ch.z - 0.42 && z < ch.z + 0.42;
+  });
+}
+export function underfootBlock(p: Body): [number, number, number] {
+  return [Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)];
 }

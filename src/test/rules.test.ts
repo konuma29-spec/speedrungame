@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { penaltyAfterGuess, isCorrectGuess, canExit } from "@/game/rules";
+import { penaltyAfterGuess, isCorrectGuess, canExit, portalLit, scoreGuess, PORTAL_FRAMES } from "@/game/rules";
 import { generateLayout } from "@/game/maze";
 
 describe("game rules", () => {
@@ -8,20 +8,34 @@ describe("game rules", () => {
     expect(penaltyAfterGuess(30_000, true)).toBe(30_000);
   });
   it("needs 12 eyes to exit", () => {
-    expect(canExit(11)).toBe(false);
-    expect(canExit(12)).toBe(true);
+    expect(canExit(11, true)).toBe(false);
+    expect(canExit(12, true)).toBe(true);
+  });
+  it("requires guessing the word before finishing", () => {
+    expect(canExit(12, false)).toBe(false);
+  });
+  it("lights only after 12 inserted eyes", () => {
+    expect(portalLit(11)).toBe(false);
+    expect(portalLit(12)).toBe(true);
+  });
+  it("scores Wordle letters without counting duplicate letters twice", () => {
+    expect(scoreGuess("CANDLE", "ALAAAA")).toEqual(["present", "present", "absent", "absent", "absent", "absent"]);
+    expect(scoreGuess("CANDLE", "CANDLE")).toEqual(Array(6).fill("correct"));
+  });
+  it("has exactly 12 unique portal sockets", () => {
+    expect(new Set(PORTAL_FRAMES.map((f) => `${f.x},${f.z}`)).size).toBe(12);
   });
   it("correct sign answers spell the 6-letter word", () => {
     const l = generateLayout(42);
     expect(l.word).toHaveLength(6);
     expect(l.signs).toHaveLength(6);
-    expect(l.chests).toHaveLength(20);
+    expect(l.chests).toHaveLength(14);
     expect(l.signs.map((s) => s.answer).join("")).toBe(l.word);
     expect(isCorrectGuess(l.word, l.word.toLowerCase())).toBe(true);
   });
 });
 
-import { buildVoxels, moveSpeed, SPEED, SPRINT, SPRINT_JUMP, PATH_BOOST } from "@/game/sim";
+import { buildVoxels, moveSpeed, SPEED, SPRINT, SPRINT_JUMP, PATH_BOOST, canPlaceBlock, underfootBlock, stepBody } from "@/game/sim";
 describe("movement speed", () => {
   const v = buildVoxels(generateLayout(1));
   it("sprinting is 1.4x walking", () => {
@@ -35,6 +49,40 @@ describe("movement speed", () => {
     expect(moveSpeed(v, p, true)).toBeCloseTo(SPEED * PATH_BOOST * SPRINT);
     const air = { x: 3.5, y: 2, z: 3.5, vy: 1, grounded: false, boost: SPRINT_JUMP };
     expect(moveSpeed(v, air, true)).toBeCloseTo(SPEED * SPRINT * SPRINT_JUMP);
+  });
+});
+
+describe("block placement", () => {
+  it("allows a block directly below the player during a sprint jump", () => {
+    const l = generateLayout(1), v = buildVoxels(l);
+    const p = { x: 3.5, y: 1.1, z: 3.5, vy: 1, grounded: false, boost: SPRINT_JUMP };
+    expect(underfootBlock(p)).toEqual([3, 0, 3]);
+    expect(canPlaceBlock(v, p, underfootBlock(p), l)).toBe(true);
+  });
+  it("a real sprint jump rises high enough to place a full cube underneath", () => {
+    const l = generateLayout(1), v = buildVoxels(l);
+    const p = { x: 3.5, y: 0, z: 3.5, vy: 0, grounded: true };
+    stepBody(v, p, 0, 0, true, 1 / 60, true);
+    let possible = false;
+    for (let i = 0; i < 30; i++) { stepBody(v, p, 0, 0, false, 1 / 60, true); possible ||= canPlaceBlock(v, p, underfootBlock(p), l); }
+    expect(possible).toBe(true);
+  });
+  it("rejects blocks inside chests", () => {
+    const l = generateLayout(1), v = buildVoxels(l), ch = l.chests[0];
+    const p = { x: 3, y: 0, z: 3, vy: 0, grounded: true };
+    expect(canPlaceBlock(v, p, [Math.floor(ch.x), 0, Math.floor(ch.z)], l)).toBe(false);
+  });
+  it("allows nearby placement but never intersects the player's body", () => {
+    const l = generateLayout(1), v = buildVoxels(l);
+    const p = { x: 3.5, y: 0, z: 3.5, vy: 0, grounded: true };
+    expect(canPlaceBlock(v, p, [2, 0, 3], l)).toBe(true);
+    expect(canPlaceBlock(v, p, [3, 0, 3], l)).toBe(false);
+  });
+  it("does not automatically step onto blocks", () => {
+    const v = buildVoxels(generateLayout(1)); v.set(3, 0, 3, 2);
+    const p = { x: 2.65, y: 0, z: 3.5, vy: 0, grounded: true };
+    stepBody(v, p, 1, 0, false, 0.05);
+    expect(p.x).toBe(2.65); expect(p.y).toBe(0);
   });
 });
 
