@@ -34,30 +34,37 @@ export function collides(v: Voxels, x: number, y: number, z: number) {
   return false;
 }
 
-export interface Body { x: number; y: number; z: number; vy: number; grounded: boolean; boost?: number }
+export interface Body { x: number; y: number; z: number; vy: number; grounded: boolean; boost?: number; airSpeed?: number; vx?: number; vz?: number }
 
 export function onPath(v: Voxels, p: Body) {
   return p.grounded && v.get(Math.floor(p.x), Math.floor(p.y - 0.05), Math.floor(p.z)) === 2;
 }
 
 export function moveSpeed(v: Voxels, p: Body, sprint: boolean) {
+  if (!p.grounded && p.airSpeed !== undefined) return p.airSpeed;
   const air = p.grounded ? 1 : p.boost ?? 1;
   return SPEED * (onPath(v, p) ? PATH_BOOST : 1) * (sprint ? SPRINT : 1) * air;
 }
 
 export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boolean, dt: number, sprint = false) {
   if (p.grounded) p.boost = 1;
+  const takeoffSpeed = moveSpeed(v, p, sprint);
+  if (jump && p.grounded) {
+    p.vy = JUMP_V; p.airSpeed = takeoffSpeed * (sprint && (mx || mz) ? SPRINT_JUMP : 1);
+    p.grounded = false; p.boost = sprint && (mx || mz) ? SPRINT_JUMP : 1;
+    p.vx = mx * p.airSpeed; p.vz = mz * p.airSpeed;
+  }
   const sp = moveSpeed(v, p, sprint) * dt;
   const tryAxis = (nx: number, nz: number) => {
     if (!collides(v, nx, p.y, nz)) { p.x = nx; p.z = nz; return; }
   };
-  tryAxis(p.x + mx * sp, p.z);
-  tryAxis(p.x, p.z + mz * sp);
-  if (jump && p.grounded) { p.vy = JUMP_V; p.grounded = false; p.boost = sprint && (mx || mz) ? SPRINT_JUMP : 1; }
+  if (p.grounded || mx || mz) { p.vx = mx * sp / dt; p.vz = mz * sp / dt; }
+  tryAxis(p.x + (p.vx ?? 0) * dt, p.z);
+  tryAxis(p.x, p.z + (p.vz ?? 0) * dt);
   p.vy -= GRAVITY * dt;
   const ny = p.y + p.vy * dt;
   if (collides(v, p.x, ny, p.z)) {
-    if (p.vy < 0) { p.y = Math.floor(ny) + 1; p.grounded = true; if (collides(v, p.x, p.y, p.z)) p.y = Math.ceil(ny); }
+    if (p.vy < 0) { p.y = Math.floor(ny) + 1; p.grounded = true; delete p.airSpeed; if (collides(v, p.x, p.y, p.z)) p.y = Math.ceil(ny); }
     p.vy = 0;
   } else { p.y = ny; if (p.grounded) p.boost = p.boost ?? 1; p.grounded = false; }
 }
@@ -83,7 +90,7 @@ export function bodyOverlapsBlock(p: Body, c: [number, number, number]) {
 export function canPlaceBlock(v: Voxels, p: Body, c: [number, number, number], layout: Layout) {
   if (c[1] < 0 || c[1] >= WALL_H || !v.empty(...c) || bodyOverlapsBlock(p, c)) return false;
   return !layout.chests.some((ch) => {
-    const x = wrap(c[0]), z = wrap(c[2]);
+    const x = c[0], z = c[2];
     return c[1] === 0 && x + 1 > ch.x - 0.42 && x < ch.x + 0.42 && z + 1 > ch.z - 0.42 && z < ch.z + 0.42;
   });
 }

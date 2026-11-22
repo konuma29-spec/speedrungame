@@ -5,7 +5,7 @@ export const TILES = CELLS * 2 + 1;
 export const SIZE = TILES * B;
 export const WALL_H = 5;
 export const CHEST_COUNT = 14;
-export const EXTRA_OPENINGS = 18; // knocked-out walls so paths loop
+export const EXTRA_OPENINGS = 0;
 export const SIGN_COUNT = 6;
 
 export function rng(seed: number) {
@@ -95,11 +95,9 @@ export function generateLayout(seed: number): Layout {
     if (isOpen(tx, tz) || (tx + tz) % 2 === 0) continue;
     if ((tx % 2 === 0 && isOpen(tx - 1, tz) && isOpen(tx + 1, tz)) || (tz % 2 === 0 && isOpen(tx, tz - 1) && isOpen(tx, tz + 1))) { open(tx, tz); k++; }
   }
-  // open the outer edge in a few places: the maze tiles endlessly, so these lead into the next copy
-  for (let k = 0; k < 3; k++) {
-    const a = 2 * Math.floor(r() * CELLS) + 1, b = 2 * Math.floor(r() * CELLS) + 1;
-    open(0, a); open(TILES - 1, a); open(b, 0); open(b, TILES - 1);
-  }
+  // Matching doors connect independently generated neighboring rooms.
+  const door = CELLS;
+  open(0, door); open(TILES - 1, door); open(door, 0); open(door, TILES - 1);
   const openDirs = (cx: number, cz: number) => DIRS.filter(([dx, dz]) => isOpen(2 * cx + 1 + dx, 2 * cz + 1 + dz));
   const wallDirs = (cx: number, cz: number) => DIRS.filter(([dx, dz]) => !isOpen(2 * cx + 1 + dx, 2 * cz + 1 + dz));
 

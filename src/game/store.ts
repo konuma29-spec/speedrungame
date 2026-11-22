@@ -1,12 +1,32 @@
 import { useSyncExternalStore } from "react";
-import { generateLayout, SIGN_COUNT, CHEST_COUNT } from "./maze";
-import { buildVoxels } from "./sim";
+import { generateLayout, makeProblem, rng, SIZE, SIGN_COUNT, CHEST_COUNT } from "./maze";
+import { buildVoxels as newRoomVox } from "./sim";
+import { EndlessRooms, type Room } from "./rooms";
+import { freshStats, type RunStats, type Activity } from "./stats";
+import { input } from "./input";
 import { START_BLOCKS, EYES_REQUIRED, canExit, normalizeGuess, isCorrectGuess, penaltyAfterGuess, elapsedMs } from "./rules";
 
 const d = new Date();
 export const DAILY_SEED = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
 const layout = generateLayout(DAILY_SEED);
-export const game = { layout, vox: buildVoxels(layout) };
+let seed = DAILY_SEED;
+export const game = { layout, vox: new EndlessRooms(seed, registerRoom) };
+function registerRoom(room: Room) {
+  if (room.cx === 0 && room.cz === 0) return;
+  const ox = room.cx * SIZE, oz = room.cz * SIZE;
+  room.layout.chests.forEach((c) => { c.id = game.layout.chests.length; game.layout.chests.push({ ...c, x: c.x + ox, z: c.z + oz, torch: { x: c.torch.x + ox, z: c.torch.z + oz } }); });
+  room.layout.signs.forEach((sign, i) => {
+    sign.id = game.layout.signs.length;
+    const problem = makeProblem(rng(seed + sign.id * 977), game.layout.word[i]);
+    Object.assign(sign, problem);
+    game.layout.signs.push({ ...sign, x: sign.x + ox, z: sign.z + oz });
+  });
+}
+export function visibleRooms(x: number, z: number) {
+  const cx = Math.floor(x / SIZE), cz = Math.floor(z / SIZE), result: Room[] = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) result.push(game.vox.room(cx + dx, cz + dz));
+  return result;
+}
 
 export type Modal = null | { kind: "sign"; id: number } | { kind: "guess" } | { kind: "menu" };
 export interface S {
@@ -17,6 +37,7 @@ export interface S {
   eyes: number; blocks: number; selected: number;
   opened: boolean[]; letters: (string | null)[]; wordSolved: boolean;
   sockets: boolean[]; guesses: string[];
+  pausedAt: number; pausedMs: number; stats: RunStats; reports: RunStats[];
   modal: Modal; locked: boolean; toast: { text: string; at: number } | null; voxVersion: number;
 }
 let state: S = {
@@ -24,11 +45,20 @@ let state: S = {
   eyes: 0, blocks: START_BLOCKS, selected: 0, opened: Array(CHEST_COUNT).fill(false), letters: Array(SIGN_COUNT).fill(null),
   wordSolved: false, modal: null, locked: false, toast: null, voxVersion: 0,
   sockets: Array(EYES_REQUIRED).fill(false), guesses: [],
+  pausedAt: 0, pausedMs: 0, stats: freshStats(), reports: [],
 };
 const listeners = new Set<() => void>();
 export const getState = () => state;
 export function setState(p: Partial<S> | ((s: S) => Partial<S>)) {
-  state = { ...state, ...(typeof p === "function" ? p(state) : p) };
+  const patch = typeof p === "function" ? p(state) : p;
+  if ("modal" in patch) {
+    const now = Date.now(), menu = patch.modal?.kind === "menu";
+    if (menu && !state.pausedAt) patch.pausedAt = now;
+    if (!menu && state.pausedAt) { patch.pausedMs = state.pausedMs + now - state.pausedAt; patch.pausedAt = 0; }
+    flushActivity(now);
+    input.keys.clear(); input.actions.length = 0; input.jump = false; input.moveX = input.moveY = 0;
+  }
+  state = { ...state, ...patch };
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
@@ -38,23 +68,26 @@ export const toast = (text: string) => setState({ toast: { text, at: Date.now() 
 const unlock = () => { if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock(); };
 
 export function startRound(estimateMs: number) {
-  if (state.round === 1) {
+  {
     const previous = game.layout.word;
-    let seed = Math.floor(Math.random() * 2 ** 31);
+    seed = Math.floor(Math.random() * 2 ** 31);
     let next = generateLayout(seed);
     while (next.word === previous) next = generateLayout(++seed);
     game.layout = next;
   }
-  game.vox = buildVoxels(game.layout);
+  game.vox = new EndlessRooms(seed, registerRoom);
+  game.vox.rooms.set("0,0", { cx: 0, cz: 0, layout: game.layout, vox: newRoomVox(game.layout) });
   setState((s) => ({
     phase: "playing", estimates: [...s.estimates, estimateMs], startAt: Date.now(), penaltyMs: 0, wrongGuesses: 0,
     eyes: 0, blocks: START_BLOCKS, selected: 0, opened: Array(CHEST_COUNT).fill(false), letters: Array(SIGN_COUNT).fill(null),
     wordSolved: false, modal: null, toast: null, voxVersion: s.voxVersion + 1,
-    sockets: Array(EYES_REQUIRED).fill(false), guesses: [],
+    sockets: Array(EYES_REQUIRED).fill(false), guesses: [], pausedAt: 0, pausedMs: 0, stats: freshStats(),
   }));
+  activityAt = Date.now();
 }
 export function openChest(id: number) {
-  if (state.opened[id]) return;
+  if (state.opened[id] || !game.layout.chests[id]) return;
+  state.stats.chests++;
   const opened = [...state.opened]; opened[id] = true;
   setState({ opened, eyes: state.eyes + 1 });
   toast("+1 eye");
@@ -79,8 +112,9 @@ export function insertEye(id: number) {
 }
 export function answerSign(id: number, letter: string) {
   const sign = game.layout.signs[id];
-  if (letter !== sign.answer) { toast("Not right. Try again."); return false; }
-  const letters = [...state.letters]; letters[id] = letter;
+  if (!sign) return false;
+  if (letter !== sign.answer) { state.stats.mathErrors++; toast("Not right. Try again."); return false; }
+  const letters = [...state.letters]; letters[id % SIGN_COUNT] = letter;
   setState({ letters }); closeModal();
   toast(`Letter ${id + 1} of 6: ${letter}`);
   return true;
@@ -88,6 +122,7 @@ export function answerSign(id: number, letter: string) {
 export function guessWord(g: string) {
   g = normalizeGuess(g);
   if (state.wordSolved || !/^[A-Z]{6}$/.test(g)) return false;
+  flushActivity();
   const ok = isCorrectGuess(game.layout.word, g);
   setState((s) => ({ guesses: [...s.guesses, g], penaltyMs: penaltyAfterGuess(s.penaltyMs, ok), wrongGuesses: s.wrongGuesses + (ok ? 0 : 1), wordSolved: s.wordSolved || ok }));
   toast(ok ? "Correct! Follow the purple waypoint to the portal." : "Wrong word: +30 seconds");
@@ -95,9 +130,28 @@ export function guessWord(g: string) {
 }
 export function finishRound() {
   if (!canExit(state.sockets.filter(Boolean).length, state.wordSolved)) return;
+  flushActivity();
+  const t = currentElapsed();
+  state.stats.wordErrors = state.wrongGuesses;
+  state.stats.rooms = game.vox.rooms.size;
   unlock();
-  const t = elapsedMs(state.startAt, Date.now(), state.penaltyMs);
-  setState((s) => ({ times: [...s.times, t], phase: s.round === 1 ? "result" : "final", modal: null }));
+  setState((s) => ({ reports: [...s.reports, structuredClone(s.stats)], times: [...s.times, t], phase: s.round === 1 ? "result" : "final", modal: null }));
 }
 export const nextRound = () => setState({ round: 2, phase: "intro" });
 export const bumpVox = () => setState((s) => ({ voxVersion: s.voxVersion + 1 }));
+
+let activityAt = Date.now();
+function currentActivity(): Activity {
+  if (state.modal?.kind === "sign") return "math";
+  if (state.modal?.kind === "guess") return "word";
+  return state.wordSolved && state.eyes + state.sockets.filter(Boolean).length >= EYES_REQUIRED ? "returning" : "exploring";
+}
+export function flushActivity(now = Date.now()) {
+  if (state?.phase === "playing" && state.modal?.kind !== "menu") state.stats.duration[currentActivity()] += Math.max(0, now - activityAt);
+  activityAt = now;
+}
+export function currentElapsed(now = Date.now()) {
+  return elapsedMs(state.startAt, state.pausedAt || now, state.penaltyMs) - state.pausedMs;
+}
+export function recordTravel(distance: number) { if (state.phase === "playing" && !state.modal) state.stats.distance += distance; }
+export function recordPlacement() { state.stats.blocksPlaced++; }

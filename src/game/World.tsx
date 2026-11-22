@@ -1,34 +1,23 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord } from "./store";
+import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord, visibleRooms, recordTravel, recordPlacement } from "./store";
 import { input, hud } from "./input";
 import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture } from "./textures";
 import { binds, loadBinds } from "./keybinds";
 import { stepBody, raycast, canPlaceBlock, underfootBlock, EYE, type Body } from "./sim";
-import { WALL_H, SIZE, wrap, wrapDelta } from "./maze";
+import { WALL_H, SIZE, type ChestDef, type SignDef } from "./maze";
+import type { Room } from "./rooms";
 import { canExit, portalLit, PORTAL_FRAMES } from "./rules";
 
 // Absolute player position; surrounding maze copies are drawn when close.
 const view = { x: 0, z: 0 };
-const COPY_RANGE = 34;
-const OFFSETS: [number, number][] = [];
-for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) OFFSETS.push([i * SIZE, j * SIZE]);
-const near = (ox: number, oz: number) => {
-  const dx = Math.max(ox - view.x, 0, view.x - (ox + SIZE)), dz = Math.max(oz - view.z, 0, view.z - (oz + SIZE));
-  return Math.hypot(dx, dz) < COPY_RANGE;
-};
-function Copy({ ox, oz, children }: { ox: number; oz: number; children: React.ReactNode }) {
-  const g = useRef<THREE.Group>(null);
-  useFrame(() => { if (g.current) { const cx = Math.floor(view.x / SIZE) * SIZE + ox, cz = Math.floor(view.z / SIZE) * SIZE + oz; g.current.position.set(cx, 0, cz); g.current.visible = near(cx, cz); } });
-  return <group ref={g} position={[ox, 0, oz]}>{children}</group>;
-}
 const portalCenter = () => { const p = game.layout.portal; return { x: Math.round((p.x - 3) / 4) * 4 + 3, z: Math.round((p.z - 3) / 4) * 4 + 3 }; };
 
 const VARIANTS = 7;
 const TINT = { floor: new THREE.Color("#d9c7a8"), wall: new THREE.Color("#f2e8d8"), ceil: new THREE.Color("#a89c8a"), placed: new THREE.Color("#cfc7b8") };
 
-function Blocks() {
+function Blocks({ room }: { room: Room }) {
   const ver = useGame((s) => s.voxVersion);
   const placedMats = useMemo(() => makeBlockTextures(VARIANTS).map((map) => new THREE.MeshLambertMaterial({ map })), []);
   const wallMat = useMemo(() => new THREE.MeshLambertMaterial({ map: makeWallTexture() }), []);
@@ -36,7 +25,7 @@ function Blocks() {
   const wallRef = useRef<THREE.InstancedMesh>(null);
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
   useLayoutEffect(() => {
-    const v = game.vox, counts = Array(VARIANTS).fill(0), m = new THREE.Matrix4(), c = new THREE.Color();
+    const v = room.vox, counts = Array(VARIANTS).fill(0), m = new THREE.Matrix4(), c = new THREE.Color();
     const wall = wallRef.current; let wc = 0;
     for (let y = -1; y <= WALL_H; y++) for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) {
       const t = v.get(x, y, z);
@@ -59,15 +48,15 @@ function Blocks() {
       mesh.count = counts[i]; mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
-  }, [ver]);
+  }, [ver, room]);
   return (<>
     <instancedMesh ref={wallRef} args={[geom, wallMat, 12000]} frustumCulled={false} />
     {placedMats.map((mat, i) => <instancedMesh key={i} ref={(el) => { refs.current[i] = el; }} args={[geom, mat, 400]} frustumCulled={false} />)}
   </>);
 }
 
-function Chest({ id }: { id: number }) {
-  const def = game.layout.chests[id];
+function Chest({ def }: { def: ChestDef }) {
+  const id = def.id;
   const opened = useGame((s) => s.opened[id]);
   const wood = useMemo(() => makeWoodTexture(), []);
   const rot = Math.atan2(def.nx, def.nz);
@@ -89,9 +78,9 @@ function Chest({ id }: { id: number }) {
   );
 }
 
-function Sign({ id }: { id: number }) {
-  const s = game.layout.signs[id];
-  const tex = useMemo(() => makeSignTexture(s.question, s.choices, id + 1), [s, id]);
+function Sign({ s }: { s: SignDef }) {
+  const id = s.id;
+  const tex = useMemo(() => makeSignTexture(s.question, s.choices, id % 6 + 1), [s, id]);
   return (
     <mesh position={[s.x + s.nx * 0.01, 1.6, s.z + s.nz * 0.01]} rotation-y={Math.atan2(s.nx, s.nz)}>
       <planeGeometry args={[1.5, 1.12]} /><meshBasicMaterial map={tex} toneMapped={false} />
@@ -132,6 +121,7 @@ function Player() {
   const look = useRef({ yaw: 0, pitch: 0 });
   const hover = useRef<string>("");
   const lastWarn = useRef(0);
+  const heldAt = useRef(0);
   const round = useGame((s) => s.voxVersion === 0 ? 0 : s.estimates.length);
 
   useEffect(() => {
@@ -159,7 +149,7 @@ function Player() {
     const lock = () => {
       const locked = document.pointerLockElement === el, s = getState();
       setState({ locked });
-      if (!locked && s.phase === "playing" && !s.modal) setState({ modal: { kind: "menu" } }); // Esc opens the menu
+      if (!locked && s.phase === "playing" && !s.modal) openModal({ kind: "menu" }); // Esc opens the menu
     };
     const ctx = (e: Event) => e.preventDefault();
     el.addEventListener("click", click); el.addEventListener("contextmenu", ctx);
@@ -173,6 +163,7 @@ function Player() {
     const dt = Math.min(delta, 0.05);
     const s = getState();
     const active = s.phase === "playing" && !s.modal;
+    const beforeX = body.current.x, beforeZ = body.current.z;
     const L = look.current, P = body.current, k = input.keys;
     if (active) {
       L.yaw -= input.lookDX * 0.0025; L.pitch = Math.max(-1.5, Math.min(1.5, L.pitch - input.lookDY * 0.0025));
@@ -181,7 +172,12 @@ function Player() {
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
       stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint);
-      // Keep absolute coordinates: the waypoint returns to the one original portal.
+      recordTravel(Math.hypot(P.x - beforeX, P.z - beforeZ));
+      if (performance.now() - heldAt.current > 160) {
+        if (k.has(binds.place) || input.place) input.actions.push("place");
+        if (k.has(binds.use) || k.has(binds.breakBlock) || input.use) input.actions.push("use");
+        heldAt.current = performance.now();
+      }
     } else input.actions.length = 0;
     input.lookDX = input.lookDY = 0;
     view.x = P.x; view.z = P.z;
@@ -192,7 +188,7 @@ function Player() {
     // hover target
     let best = "", bestAim = 0.82;
     const check = (key: string, x: number, y: number, z: number) => {
-      const dx = wrapDelta(x - camera.position.x), dy = y - camera.position.y, dz = wrapDelta(z - camera.position.z), d = Math.hypot(dx, dy, dz);
+      const dx = x - camera.position.x, dy = y - camera.position.y, dz = z - camera.position.z, d = Math.hypot(dx, dy, dz);
       const aim = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d;
       if (d < 2.8 && aim > bestAim) { best = key; bestAim = aim; }
     };
@@ -218,7 +214,7 @@ function Player() {
       if (a === "place" && !P.grounded && L.pitch < -0.35) {
         const st = getState(), c: [number, number, number] = underfootBlock(P);
         if (st.selected === 0 && st.blocks > 0 && canPlaceBlock(game.vox, P, c, game.layout)) {
-          game.vox.set(...c, 2); setState({ blocks: st.blocks - 1 }); bumpVox(); continue;
+          recordPlacement(); game.vox.set(...c, 2); setState({ blocks: st.blocks - 1 }); bumpVox(); continue;
         }
       }
       const hit = raycast(game.vox, [camera.position.x, camera.position.y, camera.position.z], [fwd.x, fwd.y, fwd.z], 5);
@@ -228,7 +224,7 @@ function Player() {
         const st = getState();
         if (st.selected !== 0 || st.blocks <= 0) { toast(st.blocks <= 0 ? "No blocks left. Break one to get it back." : "Select slot 1 to place stone"); continue; }
         if (!canPlaceBlock(game.vox, P, hit.prev, game.layout)) continue;
-        game.vox.set(...hit.prev, 2); setState({ blocks: st.blocks - 1 }); bumpVox();
+        recordPlacement(); game.vox.set(...hit.prev, 2); setState({ blocks: st.blocks - 1 }); bumpVox();
       }
     }
 
@@ -256,14 +252,29 @@ function Ready() {
   return null;
 }
 
+function Rooms() {
+  const [rooms, setRooms] = useState(() => visibleRooms(0, 0));
+  const cell = useRef("");
+  useFrame(() => {
+    const key = `${Math.floor(view.x / SIZE)},${Math.floor(view.z / SIZE)}`;
+    if (cell.current !== key) { cell.current = key; setRooms(visibleRooms(view.x, view.z)); }
+  });
+  return <>{rooms.map((room) => <group key={`${room.cx},${room.cz}`} position={[room.cx * SIZE, 0, room.cz * SIZE]}>
+    <Blocks room={room} />
+    {room.layout.chests.map((c) => <Chest key={c.id} def={c} />)}
+    {room.layout.signs.map((sign) => <Sign key={sign.id} s={sign} />)}
+  </group>)}</>;
+}
+
 export function GameCanvas() {
   const epoch = useGame((s) => s.estimates.length);
   useEffect(() => {
     loadBinds();
     const kd = (e: KeyboardEvent) => {
-      if (e.repeat) return;
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (e.code === "Space" || Object.values(binds).includes(e.code)) e.preventDefault();
       input.keys.add(e.code);
+      if (e.repeat) return;
       const s = getState();
       if (s.phase !== "playing") return;
       if (e.code === "Escape") { e.preventDefault(); if (s.modal) closeModal(); else openModal({ kind: "menu" }); return; }
@@ -285,13 +296,7 @@ export function GameCanvas() {
       <color attach="background" args={["#100e0c"]} />
       <fog attach="fog" args={["#100e0c", 8, 30]} />
       <ambientLight intensity={1.3} color="#ffe3c2" />
-      {OFFSETS.map(([ox, oz]) => (
-        <Copy key={`${epoch}:${ox},${oz}`} ox={ox} oz={oz}>
-          <Blocks />
-          {game.layout.chests.map((c) => <Chest key={c.id} id={c.id} />)}
-          {game.layout.signs.map((s) => <Sign key={s.id} id={s.id} />)}
-        </Copy>
-      ))}
+      <Rooms key={`rooms:${epoch}`} />
       <Portal key={`portal:${epoch}`} />
       <Player />
       <Ready />
