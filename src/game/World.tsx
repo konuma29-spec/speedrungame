@@ -190,10 +190,11 @@ function Player() {
     camera.getWorldDirection(fwd);
 
     // hover target
-    let best = "", bestD = 2.8;
+    let best = "", bestAim = 0.82;
     const check = (key: string, x: number, y: number, z: number) => {
       const dx = wrapDelta(x - camera.position.x), dy = y - camera.position.y, dz = wrapDelta(z - camera.position.z), d = Math.hypot(dx, dy, dz);
-      if (d < bestD && (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d > 0.82) { best = key; bestD = d; }
+      const aim = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d;
+      if (d < 2.8 && aim > bestAim) { best = key; bestAim = aim; }
     };
     if (active) {
       game.layout.chests.forEach((c) => !s.opened[c.id] && check(`c${c.id}`, c.x, 0.4, c.z));
