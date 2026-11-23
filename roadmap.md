@@ -1,9 +1,9 @@
 # Roadmap
-- [ ] Generate unique connected rooms with new chests/signs instead of repeating tiles
-- [ ] Generate different layouts and words in both rounds
-- [ ] Pause menu time and support held actions plus airborne speed carry
-- [ ] Record round statistics and show measured struggles with targeted tips after each escape
-- [ ] Test rules and verify updated gameplay on desktop/mobile
+- [x] Generate unique connected rooms with new chests/signs instead of repeating tiles
+- [x] Generate different layouts and words in both rounds
+- [x] Pause menu time and support held actions plus airborne speed carry
+- [x] Record round statistics and show measured struggles with targeted tips after each escape
+- [x] Test rules and verify updated gameplay on desktop/mobile
 - [x] Existing brick surfaces, controls menu, taller ceiling and letter rack
 - [x] Sprint-jump placement underneath/nearby without auto-step or chest overlap
 - [x] Wordle feedback/history and mandatory word solution before escape

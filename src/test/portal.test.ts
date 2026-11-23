@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { getState, setState, startRound, openChest, insertEye, finishRound, guessWord, game } from "@/game/store";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getState, setState, startRound, openChest, insertEye, finishRound, guessWord, game, currentElapsed, openModal, answerSign } from "@/game/store";
 
 describe("manual portal progression", () => {
   beforeEach(() => {
-    setState({ phase: "intro", round: 1, estimates: [], times: [] });
+    setState({ phase: "intro", round: 1, estimates: [], times: [], reports: [] });
     startRound(300_000);
   });
   it("collects an eye in inventory without filling any socket", () => {
@@ -33,15 +33,42 @@ describe("manual portal progression", () => {
     expect(getState().guesses).toEqual(["ZZZZZZ"]);
     expect(getState().penaltyMs).toBe(30_000);
   });
-  it("replays the same maze and word in round two", () => {
+  it("generates different rooms and a different word in round two", () => {
     const layout = game.layout;
     setState({ round: 2 }); startRound(240_000);
-    expect(game.layout).toBe(layout);
+    expect(game.layout).not.toBe(layout);
+    expect(game.layout.word).not.toBe(layout.word);
+    expect([...game.layout.tiles]).not.toEqual([...layout.tiles]);
     expect(getState().sockets.filter(Boolean)).toHaveLength(0);
   });
   it("uses a different word on a new game", () => {
     const word = game.layout.word;
     setState({ round: 1 }); startRound(300_000);
     expect(game.layout.word).not.toBe(word);
+  });
+  it("pauses the timer only while the controls menu is open", () => {
+    vi.spyOn(Date, "now").mockReturnValue(100_000);
+    startRound(300_000);
+    vi.mocked(Date.now).mockReturnValue(105_000); openModal({ kind: "menu" });
+    expect(currentElapsed(120_000)).toBe(5_000);
+    vi.mocked(Date.now).mockReturnValue(120_000); setState({ modal: null });
+    expect(currentElapsed(123_000)).toBe(8_000);
+    vi.restoreAllMocks();
+  });
+  it("records errors, timings and improvement data after escape", () => {
+    vi.spyOn(Date, "now").mockReturnValue(100_000); startRound(300_000);
+    openModal({ kind: "sign", id: 0 });
+    const sign = game.layout.signs[0];
+    answerSign(0, "!");
+    vi.mocked(Date.now).mockReturnValue(104_000); answerSign(0, sign.answer);
+    guessWord("ZZZZZZ"); guessWord(game.layout.word);
+    for (let i = 0; i < 12; i++) openChest(i);
+    setState({ selected: 1 }); for (let i = 0; i < 12; i++) insertEye(i);
+    finishRound();
+    expect(getState().reports[0]?.mathErrors).toBe(1);
+    expect(getState().reports[0]?.wordErrors).toBe(1);
+    expect(getState().reports[0]?.duration.math).toBe(4_000);
+    expect(getState().reports[0]?.chests).toBe(12);
+    vi.restoreAllMocks();
   });
 });

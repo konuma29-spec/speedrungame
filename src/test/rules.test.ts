@@ -50,6 +50,15 @@ describe("movement speed", () => {
     const air = { x: 3.5, y: 2, z: 3.5, vy: 1, grounded: false, boost: SPRINT_JUMP };
     expect(moveSpeed(v, air, true)).toBeCloseTo(SPEED * SPRINT * SPRINT_JUMP);
   });
+  it("carries stone and sprint speed through the jump even after sprint is released", () => {
+    const v = buildVoxels(generateLayout(1)); v.set(3, 0, 3, 2);
+    const p = { x: 3.5, y: 1, z: 3.5, vy: 0, grounded: true };
+    stepBody(v, p, -1, 0, true, 1 / 60, true);
+    expect(moveSpeed(v, p, false)).toBeCloseTo(SPEED * PATH_BOOST * SPRINT * SPRINT_JUMP);
+    const before = p.x;
+    stepBody(v, p, 0, 0, false, 1 / 60, false);
+    expect(p.x).toBeLessThan(before);
+  });
 });
 
 describe("block placement", () => {
@@ -87,11 +96,6 @@ describe("block placement", () => {
 });
 
 describe("never-ending maze", () => {
-  it("repeats in every direction", () => {
-    const v = buildVoxels(generateLayout(5));
-    expect(v.get(-1, 1, 7)).toBe(v.get(37, 1, 7));
-    expect(v.get(40, 2, 3)).toBe(v.get(2, 2, 3));
-  });
   it("has open edges leading to the next copy", () => {
     const l = generateLayout(5);
     let edge = 0;

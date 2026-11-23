@@ -31,10 +31,11 @@ use the editor.
 
 ## Project rules
 - Game rules, maze generation and voxel physics live in plain TS (`src/game/maze.ts`, `rules.ts`, `sim.ts`) with no React/three imports, so they stay unit-testable; the R3F scene in `World.tsx` only draws and steps them.
+- Run activity time, menu-pause accounting and measured round reports live in the store/stats module; held actions repeat in the player stepper rather than OS key repeat.
 - Per-frame player state lives in refs; the tiny `useSyncExternalStore` store in `src/game/store.ts` holds only UI-level state.
 - `noUncheckedIndexedAccess` is off: the game indexes fixed-size grids everywhere and the checks added noise only.
 - Leaderboard is localStorage-only (no backend); a shared board would need Lovable Cloud.
 
 - Portal socket offsets and Wordle scoring live in `rules.ts`; placement validation lives in `sim.ts`, so displayed geometry and gameplay share tested rules.
-- Endless scenery repeats around absolute player coordinates; only the original portal is rendered, so waypoint distance never wraps.
+- `rooms.ts` lazily caches independently seeded chunks with matching doors; absolute voxel queries and world-space object IDs keep exploration nonrepeating and the original portal unique.
 - Dev-only `window.__game` exposes body/look refs, game, getState/setState, startRound/openChest/answerSign/guessWord/insertEye/finishRound and fixed-step sim(seconds); `[data-scene-ready]` signals the first rendered frame.

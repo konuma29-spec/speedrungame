@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord, visibleRooms, recordTravel, recordPlacement } from "./store";
-import { input, hud } from "./input";
+import { input, hud, heldActions } from "./input";
 import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture } from "./textures";
 import { binds, loadBinds } from "./keybinds";
 import { stepBody, raycast, canPlaceBlock, underfootBlock, EYE, type Body } from "./sim";
@@ -172,10 +172,9 @@ function Player() {
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
       stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint);
-      recordTravel(Math.hypot(P.x - beforeX, P.z - beforeZ));
+      recordTravel(Math.hypot(P.x - beforeX, P.z - beforeZ), P.x, P.z);
       if (performance.now() - heldAt.current > 160) {
-        if (k.has(binds.place) || input.place) input.actions.push("place");
-        if (k.has(binds.use) || k.has(binds.breakBlock) || input.use) input.actions.push("use");
+        input.actions.push(...heldActions(k, binds, input));
         heldAt.current = performance.now();
       }
     } else input.actions.length = 0;

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { game, useGame, getState, setState, startRound, answerSign, guessWord, nextRound, closeModal } from "./store";
+import { game, useGame, getState, setState, startRound, answerSign, guessWord, nextRound, closeModal, currentElapsed } from "./store";
 import { Button } from "@/components/ui/button";
 import { hud, input } from "./input";
-import { elapsedMs, formatTime, scoreGuess } from "./rules";
+import { formatTime, scoreGuess } from "./rules";
 import { loadBoard, saveEntry, type Entry } from "./leaderboard";
+import { struggles, type RunStats } from "./stats";
 import { ACTIONS, binds, keyName, resetBinds, setBind, type Action } from "./keybinds";
 
 function EyeIcon() {
@@ -18,8 +19,7 @@ function EyeIcon() {
 function Timer() {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(t); }, []);
-  const s = getState();
-  return <div className="hud-panel left-6 top-6 text-2xl tracking-widest">{formatTime(elapsedMs(s.startAt, Date.now(), s.penaltyMs))}</div>;
+  return <div className="hud-panel left-6 top-6 text-2xl tracking-widest">{formatTime(currentElapsed())}</div>;
 }
 
 function Hand() {
@@ -79,7 +79,7 @@ function MenuModal() {
   return (
     <Modal>
       <h2 className="mb-1 font-pixel text-2xl">Paused · Controls</h2>
-      <p className="mb-3 font-mono text-lg text-muted-foreground">The timer keeps running. Click a control, then press a key or mouse button.</p>
+      <p className="mb-3 font-mono text-lg text-muted-foreground">Timer paused.</p>
       <div className="max-h-[50vh] space-y-1 overflow-y-auto">
         {ACTIONS.map((a) => (
           <div key={a.id} className="flex items-center justify-between gap-2 font-mono text-xl">
@@ -122,12 +122,12 @@ function Modal({ children }: { children: React.ReactNode }) {
 
 function SignModal({ id }: { id: number }) {
   const s = game.layout.signs[id];
-  const solved = useGame((st) => st.letters[id]);
+  const solved = useGame((st) => st.letters[id % 6]);
   return (
     <Modal>
-      <p className="font-mono text-lg text-muted-foreground">Sign #{id + 1}</p>
+      <p className="font-mono text-lg text-muted-foreground">Sign #{id % 6 + 1}</p>
       <h2 className="mb-4 font-pixel text-3xl">{s.question}</h2>
-      {solved ? <p className="font-mono text-xl">Solved. Letter {id + 1}: <b className="text-primary">{solved}</b></p> : (
+      {solved ? <p className="font-mono text-xl">Solved. Letter {id % 6 + 1}: <b className="text-primary">{solved}</b></p> : (
         <div className="grid grid-cols-2 gap-2">
           {s.choices.map((c) => (
             <Button variant="ghost" key={c.letter} onClick={() => answerSign(id, c.letter)} className="flex items-center gap-3 border-2 border-panel-edge bg-hud/60 px-3 py-2 text-left font-mono text-2xl hover:border-primary">
@@ -176,8 +176,8 @@ function EstimateScreen() {
       <h1 className="font-pixel text-4xl text-primary sm:text-5xl">Block Escape Room</h1>
       <p className="mt-1 font-mono text-xl text-muted-foreground">Round {round} of 2{round === 2 ? " · this run goes on the leaderboard" : " · practice run"}</p>
       <ul className="my-4 space-y-1 font-mono text-xl">
-        <li>Find 12 eyes in chests and insert them into the original portal yourself. The maze never ends: it repeats in every direction.</li>
-        <li>Solve the 6 math signs. The answers' letters spell a word.</li>
+        <li>Find 12 eyes in chests and insert them into the original portal yourself. New rooms continue generating as you explore.</li>
+        <li>Solve math signs to find the 6 letters. The answers' letters spell a word.</li>
         <li>Guess the word (G) to unlock escape and get a waypoint. Wrong guess: +30 s.</li>
         <li>Place stone (right-click) to mark your path. You run faster on it. Sprint (Shift) and sprint-jump to go even faster.</li>
       </ul>
@@ -217,10 +217,11 @@ function ResultScreen() {
       <h1 className="font-pixel text-3xl text-primary">You escaped! Round 1 done</h1>
       <Compare est={est[0]} time={times[0]} />
       {pen > 0 && <p className="font-mono text-xl text-muted-foreground">Includes {pen * 30}s of wrong-guess penalties.</p>}
-      <p className="font-mono text-xl">Round 2 is the same maze, and it counts for the leaderboard.</p>
+      <p className="font-mono text-xl">Round 2 has new rooms and a new word, and counts for the leaderboard.</p>
+      <RoundReport index={0} />
       <h2 className="mt-3 font-pixel text-lg">Your next-run plan</h2>
       <ul className="mt-2 list-inside list-disc space-y-1 font-mono text-xl">
-        <li>Use {formatTime(times[0])} as your starting estimate, then budget less for familiar rooms.</li>
+        <li>Use {formatTime(times[0])} as your starting estimate, then adjust your budget using the parts that took longest.</li>
         <li>Mark junctions with stone so you avoid checking the same corridor twice.</li>
         <li>Collect nearby eyes and sign letters on one trip; follow the waypoint back to the original portal.</li>
         {pen > 0 && <li>Check the clue letters and guess feedback before submitting—each miss cost you 30 seconds.</li>}
@@ -237,6 +238,7 @@ function FinalScreen() {
     <Screen>
       <h1 className="font-pixel text-3xl text-primary">Round 2 complete</h1>
       <Compare est={est[1]} time={times[1]} />
+      <RoundReport index={1} />
       <p className="font-mono text-xl">vs round 1: {times[1] < times[0] ? `${formatTime(times[0] - times[1])} faster` : `${formatTime(times[1] - times[0])} slower`}</p>
       {!board ? (
         <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); setBoard(saveEntry({ name: name.trim() || "Player", timeMs: times[1], estimateMs: est[1], at: Date.now() })); }}>
@@ -247,6 +249,27 @@ function FinalScreen() {
       <Button variant="ghost" onClick={() => location.reload()} className="mt-4 w-full bg-secondary py-2 font-pixel">Play again</Button>
     </Screen>
   );
+}
+
+function RoundReport({ index }: { index: number }) {
+  const report = useGame((s) => s.reports[index]);
+  if (!report) return null;
+  return <div className="my-4 border-y-2 border-panel-edge py-4">
+    <h2 className="font-pixel text-lg">Round statistics</h2>
+    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xl">
+      <dt>Distance traveled</dt><dd>{Math.round(report.distance)} blocks</dd>
+      <dt>Rooms explored</dt><dd>{report.rooms}</dd>
+      <dt>Chests opened</dt><dd>{report.chests}</dd>
+      <dt>Markers placed</dt><dd>{report.blocksPlaced}</dd>
+      <dt>Math mistakes</dt><dd>{report.mathErrors}</dd>
+      <dt>Wrong word guesses</dt><dd>{report.wordErrors} (+{report.wordErrors * 30}s)</dd>
+    </dl>
+    <h3 className="mt-4 font-pixel text-base">Most time spent</h3>
+    {struggles(report).map((part) => <div key={part.name} className="mt-3 font-mono text-xl">
+      <p className="text-primary">{part.name} · {formatTime(part.ms)}</p>
+      <p>{part.tip}</p>
+    </div>)}
+  </div>;
 }
 
 function Board({ list }: { list: Entry[] }) {
@@ -276,8 +299,8 @@ function TouchControls() {
         <div className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-foreground/40" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
       </div>
       <div className="pointer-events-none absolute bottom-20 right-4 grid grid-cols-2 gap-2">
-        <Button variant="ghost" className={btn} onTouchStart={() => input.actions.push("use")}>Use</Button>
-        <Button variant="ghost" className={btn} onTouchStart={() => input.actions.push("place")}>Place</Button>
+        <Button variant="ghost" className={btn} onTouchStart={() => { input.use = true; input.actions.push("use"); }} onTouchEnd={() => { input.use = false; }} onTouchCancel={() => { input.use = false; }}>Use</Button>
+        <Button variant="ghost" className={btn} onTouchStart={() => { input.place = true; input.actions.push("place"); }} onTouchEnd={() => { input.place = false; }} onTouchCancel={() => { input.place = false; }}>Place</Button>
         <Button variant="ghost" className={`${btn} ${sprint ? "border-primary text-primary" : ""}`} onClick={() => { input.sprint = !input.sprint; setSprint(input.sprint); }}>Sprint</Button>
         <Button variant="ghost" className={btn} onClick={() => setState({ modal: { kind: "menu" } })}>Menu</Button>
         <Button variant="ghost" className={btn} onTouchStart={() => (input.jump = true)} onTouchEnd={() => (input.jump = false)}>Jump</Button>
