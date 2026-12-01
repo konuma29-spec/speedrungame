@@ -54,11 +54,22 @@ function Hotbar() {
 
 function LetterRack() {
   const letters = useGame((s) => s.letters);
+  const lastGuess = useGame((s) => s.guesses[s.guesses.length - 1]);
+  const result = lastGuess ? scoreGuess(game.layout.word, lastGuess) : null;
   return (
-    <div className="absolute bottom-12 left-1/2 flex -translate-x-1/2 gap-1 sm:bottom-[4.5rem]" aria-label="Letters found">
-      {letters.map((l, i) => (
-        <span key={i} className={`grid h-7 w-7 place-items-center border-2 bg-hud/60 font-pixel text-lg sm:h-9 sm:w-9 sm:text-2xl ${l ? "border-primary text-primary" : "border-hud/70 text-foreground/40"}`}>{l ?? "?"}</span>
-      ))}
+    <div className="absolute bottom-12 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 sm:bottom-[4.5rem]">
+      {lastGuess && result && (
+        <div className="flex gap-1" aria-label={`Last guess: ${lastGuess}`}>
+          {lastGuess.split("").map((l, j) => (
+            <span key={j} aria-label={`${l}: ${result[j]}`} className={`word-tile word-${result[j]} !h-6 !w-6 !text-sm sm:!h-8 sm:!w-8 sm:!text-lg`}>{l}</span>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-1" aria-label="Letters found">
+        {letters.map((l, i) => (
+          <span key={i} className={`grid h-7 w-7 place-items-center border-2 bg-hud/60 font-pixel text-lg sm:h-9 sm:w-9 sm:text-2xl ${l ? "border-primary text-primary" : "border-hud/70 text-foreground/40"}`}>{l ?? "?"}</span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -122,12 +133,15 @@ function Modal({ children }: { children: React.ReactNode }) {
 
 function SignModal({ id }: { id: number }) {
   const s = game.layout.signs[id];
-  const solved = useGame((st) => st.letters[id % 6]);
+  const letters = useGame((st) => st.letters);
+  const revealedSlot = useGame((st) => st.solvedSigns[id]);
+  const allFound = letters.every(Boolean);
   return (
     <Modal>
       <p className="font-mono text-lg text-muted-foreground">Sign #{id % 6 + 1}</p>
       <h2 className="mb-4 font-pixel text-3xl">{s.question}</h2>
-      {solved ? <p className="font-mono text-xl">Solved. Letter {id % 6 + 1}: <b className="text-primary">{solved}</b></p> : (
+      {revealedSlot !== undefined ? <p className="font-mono text-xl">Solved. Letter {revealedSlot + 1}: <b className="text-primary">{letters[revealedSlot]}</b></p>
+        : allFound ? <p className="font-mono text-xl">All 6 letters found. Press G to guess the word.</p> : (
         <div className="grid grid-cols-2 gap-2">
           {s.choices.map((c) => (
             <Button variant="ghost" key={c.letter} onClick={() => answerSign(id, c.letter)} className="flex items-center gap-3 border-2 border-panel-edge bg-hud/60 px-3 py-2 text-left font-mono text-2xl hover:border-primary">

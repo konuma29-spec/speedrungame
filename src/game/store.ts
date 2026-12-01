@@ -35,7 +35,7 @@ export interface S {
   estimates: number[]; times: number[];
   startAt: number; penaltyMs: number; wrongGuesses: number;
   eyes: number; blocks: number; selected: number;
-  opened: boolean[]; letters: (string | null)[]; wordSolved: boolean;
+  opened: boolean[]; letters: (string | null)[]; solvedSigns: Record<number, number>; wordSolved: boolean;
   sockets: boolean[]; guesses: string[];
   pausedAt: number; pausedMs: number; stats: RunStats; reports: RunStats[];
   modal: Modal; locked: boolean; toast: { text: string; at: number } | null; voxVersion: number;
@@ -43,7 +43,7 @@ export interface S {
 let state: S = {
   phase: "intro", round: 1, estimates: [], times: [], startAt: 0, penaltyMs: 0, wrongGuesses: 0,
   eyes: 0, blocks: START_BLOCKS, selected: 0, opened: Array(CHEST_COUNT).fill(false), letters: Array(SIGN_COUNT).fill(null),
-  wordSolved: false, modal: null, locked: false, toast: null, voxVersion: 0,
+  solvedSigns: {}, wordSolved: false, modal: null, locked: false, toast: null, voxVersion: 0,
   sockets: Array(EYES_REQUIRED).fill(false), guesses: [],
   pausedAt: 0, pausedMs: 0, stats: freshStats(), reports: [],
 };
@@ -80,7 +80,7 @@ export function startRound(estimateMs: number) {
   setState((s) => ({
     phase: "playing", estimates: [...s.estimates, estimateMs], startAt: Date.now(), penaltyMs: 0, wrongGuesses: 0,
     eyes: 0, blocks: START_BLOCKS, selected: 0, opened: Array(CHEST_COUNT).fill(false), letters: Array(SIGN_COUNT).fill(null),
-    wordSolved: false, modal: null, toast: null, voxVersion: s.voxVersion + 1,
+    solvedSigns: {}, wordSolved: false, modal: null, toast: null, voxVersion: s.voxVersion + 1,
     sockets: Array(EYES_REQUIRED).fill(false), guesses: [], pausedAt: 0, pausedMs: 0, stats: freshStats(),
   }));
   activityAt = Date.now(); visitedRooms.clear(); visitedRooms.add("0,0");
@@ -112,11 +112,16 @@ export function insertEye(id: number) {
 }
 export function answerSign(id: number, letter: string) {
   const sign = game.layout.signs[id];
-  if (!sign) return false;
+  if (!sign || state.solvedSigns[id] !== undefined) return false;
   if (letter !== sign.answer) { state.stats.mathErrors++; toast("Not right. Try again."); return false; }
-  const letters = [...state.letters]; letters[id % SIGN_COUNT] = letter;
-  setState({ letters }); closeModal();
-  toast(`Letter ${id % 6 + 1} of 6: ${letter}`);
+  const preferred = id % SIGN_COUNT;
+  const slot = state.letters[preferred] === null ? preferred : state.letters.findIndex((l) => l === null);
+  if (slot < 0) { closeModal(); toast("All 6 letters already found!"); return true; }
+  const revealed = game.layout.word[slot];
+  const letters = [...state.letters]; letters[slot] = revealed;
+  const solvedSigns = { ...state.solvedSigns, [id]: slot };
+  setState({ letters, solvedSigns }); closeModal();
+  toast(`Letter ${slot + 1} of 6: ${revealed}`);
   return true;
 }
 export function guessWord(g: string) {

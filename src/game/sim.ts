@@ -1,4 +1,4 @@
-import { SIZE, TILES, B, WALL_H, wrap, type Layout } from "./maze";
+import { SIZE, TILES, B, WALL_H, wrap, type ChestDef, type Layout } from "./maze";
 // Voxel world, y from -1 (floor) to WALL_H (ceiling). 1 = map block, 2 = placed block.
 const YL = WALL_H + 2;
 export class Voxels {
@@ -24,13 +24,20 @@ export function buildVoxels(layout: Layout) {
 }
 
 export const PLAYER_R = 0.3, PLAYER_H = 1.7, EYE = 1.55;
+export const CHEST_H = 0.8;
 export const SPEED = 4.2, PATH_BOOST = 1.6, SPRINT = 1.4, SPRINT_JUMP = 1.3, GRAVITY = 25, JUMP_V = 9;
 
-export function collides(v: Voxels, x: number, y: number, z: number) {
+function overlapsChest(x: number, y: number, z: number, ch: ChestDef) {
+  const hx = ch.nx ? 0.3 : 0.4, hz = ch.nz ? 0.3 : 0.4;
+  return x + PLAYER_R > ch.x - hx && x - PLAYER_R < ch.x + hx && z + PLAYER_R > ch.z - hz && z - PLAYER_R < ch.z + hz && y + PLAYER_H > 0 && y < CHEST_H;
+}
+
+export function collides(v: Voxels, x: number, y: number, z: number, chests?: readonly ChestDef[]) {
   for (let bx = Math.floor(x - PLAYER_R); bx <= Math.floor(x + PLAYER_R - 1e-4); bx++)
     for (let by = Math.floor(y); by <= Math.floor(y + PLAYER_H - 1e-4); by++)
       for (let bz = Math.floor(z - PLAYER_R); bz <= Math.floor(z + PLAYER_R - 1e-4); bz++)
         if (v.get(bx, by, bz)) return true;
+  if (chests?.some((ch) => overlapsChest(x, y, z, ch))) return true;
   return false;
 }
 
@@ -46,7 +53,7 @@ export function moveSpeed(v: Voxels, p: Body, sprint: boolean) {
   return SPEED * (onPath(v, p) ? PATH_BOOST : 1) * (sprint ? SPRINT : 1) * air;
 }
 
-export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boolean, dt: number, sprint = false) {
+export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boolean, dt: number, sprint = false, chests?: readonly ChestDef[]) {
   if (p.grounded) p.boost = 1;
   const takeoffSpeed = moveSpeed(v, p, sprint);
   if (jump && p.grounded) {
@@ -56,15 +63,19 @@ export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boole
   }
   const sp = moveSpeed(v, p, sprint) * dt;
   const tryAxis = (nx: number, nz: number) => {
-    if (!collides(v, nx, p.y, nz)) { p.x = nx; p.z = nz; return; }
+    if (!collides(v, nx, p.y, nz, chests)) { p.x = nx; p.z = nz; return; }
   };
   if (p.grounded || mx || mz) { p.vx = mx * sp / dt; p.vz = mz * sp / dt; }
   tryAxis(p.x + (p.vx ?? 0) * dt, p.z);
   tryAxis(p.x, p.z + (p.vz ?? 0) * dt);
   p.vy -= GRAVITY * dt;
   const ny = p.y + p.vy * dt;
-  if (collides(v, p.x, ny, p.z)) {
-    if (p.vy < 0) { p.y = Math.floor(ny) + 1; p.grounded = true; delete p.airSpeed; if (collides(v, p.x, p.y, p.z)) p.y = Math.ceil(ny); }
+  if (collides(v, p.x, ny, p.z, chests)) {
+    if (p.vy < 0) {
+      p.y = collides(v, p.x, ny, p.z) ? Math.floor(ny) + 1 : CHEST_H;
+      p.grounded = true; delete p.airSpeed;
+      if (collides(v, p.x, p.y, p.z, chests)) p.y = Math.ceil(ny);
+    }
     p.vy = 0;
   } else { p.y = ny; if (p.grounded) p.boost = p.boost ?? 1; p.grounded = false; }
 }

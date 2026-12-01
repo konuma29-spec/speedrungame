@@ -157,7 +157,7 @@ function Player() {
     return () => { el.removeEventListener("click", click); el.removeEventListener("contextmenu", ctx); document.removeEventListener("mousemove", move); document.removeEventListener("mousedown", down); document.removeEventListener("mouseup", up); document.removeEventListener("pointerlockchange", lock); };
   }, [camera, gl]);
 
-  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, input, game, getState, setState, startRound, openChest, answerSign, guessWord, insertEye, finishRound, sim: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) stepBody(game.vox, body.current, 0, 0, false, 1 / 60); } }; }, []);
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, input, game, getState, setState, startRound, openChest, answerSign, guessWord, insertEye, finishRound, sim: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) stepBody(game.vox, body.current, 0, 0, false, 1 / 60, false, game.layout.chests); } }; }, []);
   const fwd = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -171,7 +171,7 @@ function Player() {
       let r = (k.has(binds.right) ? 1 : 0) - (k.has(binds.left) ? 1 : 0) + input.moveX;
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
-      stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint);
+      stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint, game.layout.chests);
       recordTravel(Math.hypot(P.x - beforeX, P.z - beforeZ), P.x, P.z);
       if (performance.now() - heldAt.current > 160) {
         input.actions.push(...heldActions(k, binds, input));

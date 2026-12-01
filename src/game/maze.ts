@@ -105,17 +105,21 @@ export function generateLayout(seed: number): Layout {
   const dist = new Int32Array(CELLS * CELLS).fill(-1);
   dist[0] = 0;
   const q: [number, number][] = [[0, 0]];
-  let far: [number, number] = [0, 0];
+  let far: [number, number] = [1, 1];
   while (q.length) {
     const next = q.shift();
     if (!next) break;
     const [cx, cz] = next;
-    if (dist[cz * CELLS + cx] > dist[far[1] * CELLS + far[0]]) far = [cx, cz];
+    const interior = cx >= 1 && cx <= CELLS - 2 && cz >= 1 && cz <= CELLS - 2;
+    if (interior && dist[cz * CELLS + cx] > dist[far[1] * CELLS + far[0]]) far = [cx, cz];
     for (const [dx, dz] of openDirs(cx, cz)) {
       const i = (cz + dz) * CELLS + cx + dx;
       if (dist[i] < 0) { dist[i] = dist[cz * CELLS + cx] + 1; q.push([cx + dx, cz + dz]); }
     }
   }
+  // Carve a full 3x3-tile portal room in an interior cell before placing chests/signs.
+  for (let z = far[1] * 2; z <= far[1] * 2 + 2; z++)
+    for (let x = far[0] * 2; x <= far[0] * 2 + 2; x++) open(x, z);
   const word = WORDS[Math.floor(r() * WORDS.length)];
   const cells: [number, number][] = [];
   for (let z = 0; z < CELLS; z++) for (let x = 0; x < CELLS; x++)
@@ -137,9 +141,6 @@ export function generateLayout(seed: number): Layout {
   });
   const sd = openDirs(0, 0)[0];
   const pd = openDirs(far[0], far[1])[0];
-  // A single spacious portal room in the original tile.
-  for (let z = Math.max(1, far[1] * 2); z <= Math.min(TILES - 2, far[1] * 2 + 2); z++)
-    for (let x = Math.max(1, far[0] * 2); x <= Math.min(TILES - 2, far[0] * 2 + 2); x++) open(x, z);
   return {
     word, tiles, chests, signs,
     start: { x: 3, z: 3, yaw: yawFor(sd[0], sd[1]) },

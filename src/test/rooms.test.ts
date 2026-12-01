@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { EndlessRooms } from "@/game/rooms";
-import { SIZE, TILES } from "@/game/maze";
+import { SIZE, TILES, generateLayout } from "@/game/maze";
+import { buildVoxels, stepBody, collides } from "@/game/sim";
+import { PORTAL_FRAMES } from "@/game/rules";
 import { game, startRound, openChest, getState, answerSign } from "@/game/store";
 import { freshStats, struggles } from "@/game/stats";
 
@@ -36,5 +38,29 @@ describe("unique endless rooms", () => {
   it("ranks the measured time sinks, including wrong-word penalties", () => {
     const stats = freshStats(); stats.duration.math = 60_000; stats.duration.exploring = 10_000; stats.wordErrors = 3;
     expect(struggles(stats).map((p) => p.name)).toEqual(["Guessing the word", "Math problems"]);
+  });
+  it("never generates the End Portal clipped into a wall across many seeds", () => {
+    for (let s = 1; s <= 50; s++) {
+      const layout = generateLayout(s * 1337);
+      const vox = buildVoxels(layout);
+      const cx = Math.round((layout.portal.x - 3) / 4) * 4 + 3;
+      const cz = Math.round((layout.portal.z - 3) / 4) * 4 + 3;
+      for (const f of PORTAL_FRAMES) {
+        for (const ox of [-0.35, 0.35]) for (const oz of [-0.35, 0.35]) {
+          expect(vox.get(Math.floor(cx + f.x + ox), 0, Math.floor(cz + f.z + oz))).toBe(0);
+        }
+      }
+    }
+  });
+  it("blocks the player from phasing through chests", () => {
+    const layout = generateLayout(42);
+    const vox = buildVoxels(layout);
+    const ch = layout.chests[0];
+    // Start just in front of the chest and walk straight toward it.
+    const body = { x: ch.x + ch.nx * 1.1, y: 0, z: ch.z + ch.nz * 1.1, vy: 0, grounded: true };
+    expect(collides(vox, body.x, body.y, body.z, layout.chests)).toBe(false);
+    for (let i = 0; i < 60; i++) stepBody(vox, body, -ch.nx, -ch.nz, false, 1 / 60, false, layout.chests);
+    expect(collides(vox, body.x, body.y, body.z, layout.chests)).toBe(false);
+    expect(Math.hypot(body.x - ch.x, body.z - ch.z)).toBeGreaterThan(0.55);
   });
 });

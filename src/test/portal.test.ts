@@ -71,4 +71,14 @@ describe("manual portal progression", () => {
     expect(getState().reports[0]?.chests).toBe(12);
     vi.restoreAllMocks();
   });
+  it("reveals an unfound letter slot when solving a duplicate-slot sign from another room", () => {
+    const first = game.layout.signs[0];
+    answerSign(first.id, first.answer);
+    expect(getState().letters[0]).toBe(game.layout.word[0]);
+    const otherRoom = game.vox.room(1, 0);
+    const dupSlotSign = otherRoom.layout.signs[0]; // also id % 6 === 0
+    expect(dupSlotSign.id % 6).toBe(0);
+    expect(answerSign(dupSlotSign.id, dupSlotSign.answer)).toBe(true);
+    expect(getState().letters[1]).toBe(game.layout.word[1]);
+  });
 });
