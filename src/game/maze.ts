@@ -126,12 +126,13 @@ export function generateLayout(seed: number): Layout {
     if (!(x === 0 && z === 0) && !(x === far[0] && z === far[1])) cells.push([x, z]);
   shuffle(cells, r);
   cells.sort((a, b) => wallDirs(b[0], b[1]).length - wallDirs(a[0], a[1]).length); // dead ends first
-  const chests: ChestDef[] = cells.slice(0, CHEST_COUNT).map(([cx, cz], id) => {
+  const walledCells = cells.filter(([cx, cz]) => wallDirs(cx, cz).length > 0);
+  const chests: ChestDef[] = walledCells.slice(0, CHEST_COUNT).map(([cx, cz], id) => {
     const [dx, dz] = wallDirs(cx, cz)[0];
     const x = cellCenter(cx), z = cellCenter(cz);
     return { id, x: x + dx * 0.5, z: z + dz * 0.5, nx: -dx, nz: -dz, torch: { x: x + dx * 0.95, z: z + dz * 0.95 } };
   });
-  const signCells = cells.slice(CHEST_COUNT).filter(([cx, cz]) => wallDirs(cx, cz).length > 0);
+  const signCells = walledCells.slice(CHEST_COUNT);
   shuffle(signCells, r);
   const signs: SignDef[] = signCells.slice(0, SIGN_COUNT).map(([cx, cz], id) => {
     const wd = wallDirs(cx, cz);

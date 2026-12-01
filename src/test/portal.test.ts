@@ -46,14 +46,27 @@ describe("manual portal progression", () => {
     setState({ round: 1 }); startRound(300_000);
     expect(game.layout.word).not.toBe(word);
   });
-  it("pauses the timer only while the controls menu is open", () => {
+  it("pauses the timer while menu, sign, or guess modals are open", () => {
     vi.spyOn(Date, "now").mockReturnValue(100_000);
     startRound(300_000);
     vi.mocked(Date.now).mockReturnValue(105_000); openModal({ kind: "menu" });
     expect(currentElapsed(120_000)).toBe(5_000);
     vi.mocked(Date.now).mockReturnValue(120_000); setState({ modal: null });
     expect(currentElapsed(123_000)).toBe(8_000);
+    vi.mocked(Date.now).mockReturnValue(123_000); openModal({ kind: "sign", id: 0 });
+    expect(currentElapsed(130_000)).toBe(8_000);
+    vi.mocked(Date.now).mockReturnValue(130_000); setState({ modal: null });
+    vi.mocked(Date.now).mockReturnValue(132_000); openModal({ kind: "guess" });
+    expect(currentElapsed(140_000)).toBe(10_000);
     vi.restoreAllMocks();
+  });
+  it("automatically unlocks the waypoint when all 6 letters are found from signs", () => {
+    for (let i = 0; i < 6; i++) {
+      const sign = game.layout.signs[i];
+      answerSign(sign.id, sign.answer);
+    }
+    expect(getState().letters.every(Boolean)).toBe(true);
+    expect(getState().wordSolved).toBe(true);
   });
   it("records errors, timings and improvement data after escape", () => {
     vi.spyOn(Date, "now").mockReturnValue(100_000); startRound(300_000);

@@ -28,9 +28,9 @@ export function visibleRooms(x: number, z: number) {
   return result;
 }
 
-export type Modal = null | { kind: "sign"; id: number } | { kind: "guess" } | { kind: "menu" };
+export type Modal = null | { kind: "sign"; id: number } | { kind: "guess" } | { kind: "menu" } | { kind: "tutorial" };
 export interface S {
-  phase: "intro" | "playing" | "result" | "final";
+  phase: "home" | "intro" | "playing" | "result" | "final";
   round: 1 | 2;
   estimates: number[]; times: number[];
   startAt: number; penaltyMs: number; wrongGuesses: number;
@@ -41,7 +41,7 @@ export interface S {
   modal: Modal; locked: boolean; toast: { text: string; at: number } | null; voxVersion: number;
 }
 let state: S = {
-  phase: "intro", round: 1, estimates: [], times: [], startAt: 0, penaltyMs: 0, wrongGuesses: 0,
+  phase: "home", round: 1, estimates: [], times: [], startAt: 0, penaltyMs: 0, wrongGuesses: 0,
   eyes: 0, blocks: START_BLOCKS, selected: 0, opened: Array(CHEST_COUNT).fill(false), letters: Array(SIGN_COUNT).fill(null),
   solvedSigns: {}, wordSolved: false, modal: null, locked: false, toast: null, voxVersion: 0,
   sockets: Array(EYES_REQUIRED).fill(false), guesses: [],
@@ -52,9 +52,9 @@ export const getState = () => state;
 export function setState(p: Partial<S> | ((s: S) => Partial<S>)) {
   const patch = typeof p === "function" ? p(state) : p;
   if ("modal" in patch) {
-    const now = Date.now(), menu = patch.modal?.kind === "menu";
-    if (menu && !state.pausedAt) patch.pausedAt = now;
-    if (!menu && state.pausedAt) { patch.pausedMs = state.pausedMs + now - state.pausedAt; patch.pausedAt = 0; }
+    const now = Date.now(), paused = !!patch.modal;
+    if (paused && !state.pausedAt) patch.pausedAt = now;
+    if (!paused && state.pausedAt) { patch.pausedMs = state.pausedMs + now - state.pausedAt; patch.pausedAt = 0; }
     flushActivity(now);
     input.keys.clear(); input.actions.length = 0; input.jump = false; input.place = input.use = false; input.moveX = input.moveY = 0;
   }
@@ -120,8 +120,9 @@ export function answerSign(id: number, letter: string) {
   const revealed = game.layout.word[slot];
   const letters = [...state.letters]; letters[slot] = revealed;
   const solvedSigns = { ...state.solvedSigns, [id]: slot };
-  setState({ letters, solvedSigns }); closeModal();
-  toast(`Letter ${slot + 1} of 6: ${revealed}`);
+  const allFound = letters.every(Boolean);
+  setState({ letters, solvedSigns, wordSolved: state.wordSolved || allFound }); closeModal();
+  toast(allFound ? "All 6 letters found! Follow the purple waypoint to the portal." : `Letter ${slot + 1} of 6: ${revealed}`);
   return true;
 }
 export function guessWord(g: string) {
@@ -143,6 +144,8 @@ export function finishRound() {
   setState((s) => ({ reports: [...s.reports, structuredClone(s.stats)], times: [...s.times, t], phase: s.round === 1 ? "result" : "final", modal: null }));
 }
 export const nextRound = () => setState({ round: 2, phase: "intro" });
+export const startNewGame = () => setState({ round: 1, phase: "intro", estimates: [], times: [], reports: [], modal: null });
+export function giveUp() { unlock(); setState({ phase: "home", modal: null }); }
 export const bumpVox = () => setState((s) => ({ voxVersion: s.voxVersion + 1 }));
 
 let activityAt = Date.now();

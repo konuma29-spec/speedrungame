@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { game, useGame, getState, setState, startRound, answerSign, guessWord, nextRound, closeModal, currentElapsed } from "./store";
+import { game, useGame, setState, startRound, startNewGame, giveUp, openModal, answerSign, guessWord, nextRound, closeModal, currentElapsed } from "./store";
 import { Button } from "@/components/ui/button";
 import { hud, input } from "./input";
 import { formatTime, scoreGuess } from "./rules";
 import { loadBoard, saveEntry, type Entry } from "./leaderboard";
 import { struggles, type RunStats } from "./stats";
-import { ACTIONS, binds, keyName, resetBinds, setBind, type Action } from "./keybinds";
+import { ACTIONS, binds, getArrowMove, keyName, resetBinds, setArrowMove, setBind, type Action } from "./keybinds";
 
 function EyeIcon() {
   return (
@@ -23,11 +23,22 @@ function Timer() {
 }
 
 function Hand() {
+  const sel = useGame((s) => s.selected), blocks = useGame((s) => s.blocks), eyes = useGame((s) => s.eyes);
   return (
-    <svg viewBox="0 0 200 260" className="pointer-events-none absolute bottom-0 right-[18%] w-[15vw] min-w-28" shapeRendering="crispEdges" aria-hidden>
-      <polygon points="0,62 52,20 160,86 200,260 26,260" className="fill-hand" />
-      <polygon points="46,16 52,10 166,80 160,86 52,20" className="fill-hand-edge" />
-    </svg>
+    <div className="pointer-events-none absolute bottom-0 right-[18%] w-[15vw] min-w-28" aria-hidden>
+      {sel === 0 && blocks > 0 && (
+        <div className="absolute -left-5 -top-4 grid h-12 w-12 grid-cols-2 gap-px border-2 border-hud bg-hud/90 p-0.5 shadow-md sm:h-16 sm:w-16">
+          {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
+        </div>
+      )}
+      {sel === 1 && eyes > 0 && (
+        <div className="eye-item absolute -left-4 -top-4 h-12 w-12 sm:h-16 sm:w-16" />
+      )}
+      <svg viewBox="0 0 200 260" className="block w-full" shapeRendering="crispEdges">
+        <polygon points="0,62 52,20 160,86 200,260 26,260" className="fill-hand" />
+        <polygon points="46,16 52,10 166,80 160,86 52,20" className="fill-hand-edge" />
+      </svg>
+    </div>
   );
 }
 
@@ -35,7 +46,7 @@ function Hotbar() {
   const eyes = useGame((s) => s.eyes);
   const blocks = useGame((s) => s.blocks), sel = useGame((s) => s.selected);
   return (
-    <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-0.5 rounded-sm bg-hud/40 p-0.5 sm:gap-1 sm:p-1">
+    <div className="absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 gap-0.5 rounded-sm bg-hud/40 p-0.5 sm:bottom-3 sm:gap-1 sm:p-1">
       {Array.from({ length: 9 }, (_, i) => (
         <Button variant="ghost" key={i} onClick={() => setState({ selected: i })} aria-label={i === 1 ? `Eye of Ender: ${eyes}` : `Slot ${i + 1}`}
           className={`relative h-9 w-9 p-0 border-2 bg-hud/50 sm:h-14 sm:w-14 ${i === sel ? "border-foreground" : "border-hud/70"}`}>
@@ -57,7 +68,7 @@ function LetterRack() {
   const lastGuess = useGame((s) => s.guesses[s.guesses.length - 1]);
   const result = lastGuess ? scoreGuess(game.layout.word, lastGuess) : null;
   return (
-    <div className="absolute bottom-12 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 sm:bottom-[4.5rem]">
+    <div className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 sm:bottom-[5rem]">
       {lastGuess && result && (
         <div className="flex gap-1" aria-label={`Last guess: ${lastGuess}`}>
           {lastGuess.split("").map((l, j) => (
@@ -75,6 +86,7 @@ function LetterRack() {
 }
 
 function MenuModal() {
+  const phase = useGame((s) => s.phase);
   const [, bump] = useState(0);
   const [waiting, setWaiting] = useState<Action | null>(null);
   useEffect(() => {
@@ -89,9 +101,15 @@ function MenuModal() {
   }, [waiting]);
   return (
     <Modal>
-      <h2 className="mb-1 font-pixel text-2xl">Paused · Controls</h2>
-      <p className="mb-3 font-mono text-lg text-muted-foreground">Timer paused.</p>
-      <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+      <h2 className="mb-1 font-pixel text-2xl">{phase === "playing" ? "Paused · Controls" : "Controls"}</h2>
+      {phase === "playing" && <p className="mb-2 font-mono text-lg text-muted-foreground">Timer paused.</p>}
+      <div className="mb-2 flex items-center justify-between gap-2 font-mono text-xl">
+        <span>Arrow keys also move</span>
+        <Button variant="ghost" onClick={() => { setArrowMove(!getArrowMove()); bump((n) => n + 1); }} className={`min-w-24 border-2 px-2 py-0.5 font-pixel text-base ${getArrowMove() ? "border-primary text-primary" : "border-panel-edge bg-hud/60"}`}>
+          {getArrowMove() ? "On" : "Off"}
+        </Button>
+      </div>
+      <div className="max-h-[42dvh] space-y-1 overflow-y-auto">
         {ACTIONS.map((a) => (
           <div key={a.id} className="flex items-center justify-between gap-2 font-mono text-xl">
             <span>{a.label}</span>
@@ -101,8 +119,52 @@ function MenuModal() {
           </div>
         ))}
       </div>
-      <Button variant="ghost" onClick={() => { resetBinds(); bump((n) => n + 1); }} className="mt-3 w-full border-2 border-panel-edge py-1 font-pixel">Reset to defaults</Button>
-      <Button variant="ghost" onClick={closeModal} className="mt-2 w-full bg-primary py-2 font-pixel text-primary-foreground">Resume</Button>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button variant="ghost" onClick={() => { resetBinds(); bump((n) => n + 1); }} className="border-2 border-panel-edge py-1 font-pixel">Reset</Button>
+        <Button variant="ghost" onClick={() => openModal({ kind: "tutorial" })} className="border-2 border-panel-edge py-1 font-pixel">Tutorial</Button>
+      </div>
+      {phase === "playing" && (
+        <Button variant="ghost" onClick={giveUp} className="mt-2 w-full border-2 border-destructive py-1.5 font-pixel text-destructive">Give up</Button>
+      )}
+      <Button variant="ghost" onClick={closeModal} className="mt-2 w-full bg-primary py-2 font-pixel text-primary-foreground">{phase === "playing" ? "Resume" : "Close"}</Button>
+    </Modal>
+  );
+}
+
+function TutorialModal() {
+  return (
+    <Modal>
+      <h2 className="mb-2 font-pixel text-2xl text-primary">How to Play</h2>
+      <ul className="space-y-1.5 font-mono text-xl">
+        <li><b>Move:</b> WASD or Arrow keys, Shift to sprint, Space to jump. Press F for fullscreen.</li>
+        <li><b>Stone markers:</b> Select slot 1 and right-click to place stone. You run faster on stone and can mark where you've been.</li>
+        <li><b>12 Eyes:</b> Open chests (E or click) to collect Eyes of Ender. Select slot 2 and use them on the original portal frames.</li>
+        <li><b>Math signs:</b> Press E on wall signs to reveal unfound letters. The timer pauses while solving.</li>
+        <li><b>Word & Waypoint:</b> Press G to guess the 6-letter word (timer pauses; wrong guess adds +30s), or collect all 6 letters to unlock the purple waypoint automatically.</li>
+      </ul>
+      <Button variant="ghost" onClick={closeModal} className="mt-4 w-full bg-primary py-2 font-pixel text-primary-foreground">Got it</Button>
+    </Modal>
+  );
+}
+
+function HomeScreen() {
+  const [board, setBoard] = useState<Entry[] | null>(null);
+  return (
+    <Screen>
+      <h1 className="font-pixel text-3xl text-primary sm:text-5xl">Block Escape Room</h1>
+      <p className="mt-2 font-mono text-xl text-muted-foreground">Estimate your time, collect 12 eyes, crack the 6-letter word, and escape the maze.</p>
+      <div className="mt-5 flex flex-col gap-2">
+        <Button variant="ghost" onClick={startNewGame} className="w-full bg-primary py-3 font-pixel text-xl text-primary-foreground">New Game</Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="ghost" onClick={() => openModal({ kind: "menu" })} className="border-2 border-panel-edge py-2 font-pixel">Menu</Button>
+          <Button variant="ghost" onClick={() => openModal({ kind: "tutorial" })} className="border-2 border-panel-edge py-2 font-pixel">Tutorial</Button>
+        </div>
+        <Button variant="ghost" onClick={() => setBoard(board ? null : loadBoard())} className="w-full border-2 border-panel-edge py-2 font-pixel">Leaderboard · this device</Button>
+      </div>
+      {board && (board.length ? <Board list={board} /> : <p className="mt-2 font-mono text-xl">No completed runs yet.</p>)}
+    </Screen>
+  );
+}
     </Modal>
   );
 }
@@ -187,29 +249,29 @@ function EstimateScreen() {
   const [board, setBoard] = useState<Entry[] | null>(null);
   return (
     <Screen>
-      <h1 className="font-pixel text-4xl text-primary sm:text-5xl">Block Escape Room</h1>
-      <p className="mt-1 font-mono text-xl text-muted-foreground">Round {round} of 2{round === 2 ? " · this run goes on the leaderboard" : " · practice run"}</p>
-      <ul className="my-4 space-y-1 font-mono text-xl">
+      <h1 className="font-pixel text-3xl text-primary sm:text-4xl">Block Escape Room</h1>
+      <p className="mt-1 font-mono text-lg text-muted-foreground">Round {round} of 2{round === 2 ? " · this run goes on the leaderboard" : " · practice run"}</p>
+      <ul className="my-3 space-y-0.5 font-mono text-lg">
         <li>Find 12 eyes in chests and insert them into the original portal yourself. New rooms continue generating as you explore.</li>
         <li>Solve math signs to find the 6 letters. The answers' letters spell a word.</li>
-        <li>Guess the word (G) to unlock escape and get a waypoint. Wrong guess: +30 s.</li>
-        <li>Place stone (right-click) to mark your path. You run faster on it. Sprint (Shift) and sprint-jump to go even faster.</li>
+        <li>Guess the word (G) or find all 6 letters to get a waypoint. Wrong guess: +30 s.</li>
+        <li>Place stone (right-click) to mark your path and run faster. Sprint (Shift) and jump to go even faster.</li>
       </ul>
-      {round === 2 && <p className="mb-3 font-mono text-xl">Round 1: you guessed {formatTime(est[0])}, it took {formatTime(times[0])}.</p>}
+      {round === 2 && <p className="mb-2 font-mono text-lg">Round 1: you guessed {formatTime(est[0])}, it took {formatTime(times[0])}.</p>}
       <p className="font-pixel text-lg">How long will it take you?</p>
-      <div className="mt-2 flex items-center gap-2 font-pixel text-2xl">
+      <div className="mt-1.5 flex items-center gap-2 font-pixel text-xl">
         <input type="number" min={0} max={60} value={m} onChange={(e) => setM(Math.max(0, +e.target.value))} className="w-20 border-2 border-panel-edge bg-hud/60 px-2" aria-label="Minutes" /> min
         <input type="number" min={0} max={59} value={sec} onChange={(e) => setSec(Math.min(59, Math.max(0, +e.target.value)))} className="w-20 border-2 border-panel-edge bg-hud/60 px-2" aria-label="Seconds" /> sec
       </div>
-      <Button variant="ghost" onClick={() => setBoard(board ? null : loadBoard())} className="mt-3 w-full border-2 border-panel-edge font-pixel">Leaderboard · this device</Button>
+      <Button variant="ghost" onClick={() => setBoard(board ? null : loadBoard())} className="mt-2 w-full border-2 border-panel-edge py-1.5 font-pixel">Leaderboard · this device</Button>
       {board && (board.length ? <Board list={board} /> : <p className="mt-2 font-mono text-xl">No completed runs yet.</p>)}
-      <Button variant="ghost" disabled={m * 60 + sec === 0} onClick={() => startRound((m * 60 + sec) * 1000)} className="mt-5 w-full bg-primary py-3 font-pixel text-xl text-primary-foreground disabled:opacity-40">Start round {round}</Button>
+      <Button variant="ghost" disabled={m * 60 + sec === 0} onClick={() => startRound((m * 60 + sec) * 1000)} className="mt-3 w-full bg-primary py-2.5 font-pixel text-xl text-primary-foreground disabled:opacity-40">Start round {round}</Button>
     </Screen>
   );
 }
 
 function Screen({ children }: { children: React.ReactNode }) {
-  return <div className="absolute inset-0 overflow-y-auto bg-hud/75 p-4"><div className="mx-auto my-6 max-w-xl border-4 border-panel-edge bg-panel p-6 text-foreground">{children}</div></div>;
+  return <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-hud/75 p-3 sm:p-4"><div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto border-4 border-panel-edge bg-panel p-4 text-foreground sm:p-6">{children}</div></div>;
 }
 
 function Compare({ est, time }: { est: number; time: number }) {
@@ -329,7 +391,7 @@ export function Hud() {
   const [touch, setTouch] = useState(false);
   useEffect(() => setTouch(matchMedia("(pointer: coarse)").matches), []);
   return (
-    <div className="pointer-events-none absolute inset-0 select-none font-mono [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_form]:pointer-events-auto">
+    <div className="pointer-events-none absolute inset-0 z-10 select-none font-mono [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_form]:pointer-events-auto">
       <div className="vignette absolute inset-0" />
       {phase === "playing" && (<>
         <Hand />
@@ -345,11 +407,13 @@ export function Hud() {
         {touch && !modal && <TouchControls />}
         {modal?.kind === "sign" && <SignModal id={modal.id} />}
         {modal?.kind === "guess" && <GuessModal />}
-        {modal?.kind === "menu" && <MenuModal />}
       </>)}
+      {phase === "home" && <HomeScreen />}
       {phase === "intro" && <EstimateScreen />}
       {phase === "result" && <ResultScreen />}
       {phase === "final" && <FinalScreen />}
+      {modal?.kind === "menu" && <MenuModal />}
+      {modal?.kind === "tutorial" && <TutorialModal />}
     </div>
   );
 }

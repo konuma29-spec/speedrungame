@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
 
 function Game() {
   return (
-    <div id="game-root" className="relative h-dvh w-full overflow-hidden bg-background">
+    <div id="game-root" className="fixed inset-0 h-dvh w-dvw overflow-hidden bg-background">
       <GameCanvas />
       <Hud />
     </div>

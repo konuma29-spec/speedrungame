@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord, visibleRooms, recordTravel, recordPlacement } from "./store";
 import { input, hud, heldActions } from "./input";
 import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture } from "./textures";
-import { binds, loadBinds } from "./keybinds";
+import { binds, getArrowMove, loadBinds } from "./keybinds";
 import { stepBody, raycast, canPlaceBlock, underfootBlock, EYE, type Body } from "./sim";
 import { WALL_H, SIZE, type ChestDef, type SignDef } from "./maze";
 import type { Room } from "./rooms";
@@ -16,12 +16,22 @@ const portalCenter = () => { const p = game.layout.portal; return { x: Math.roun
 
 const VARIANTS = 7;
 const TINT = { floor: new THREE.Color("#d9c7a8"), wall: new THREE.Color("#f2e8d8"), ceil: new THREE.Color("#a89c8a"), placed: new THREE.Color("#cfc7b8") };
+let shared: { geom: THREE.BoxGeometry; wallMat: THREE.MeshLambertMaterial; placedMats: THREE.MeshLambertMaterial[]; woodMat: THREE.MeshLambertMaterial } | null = null;
+function getShared() {
+  if (!shared) {
+    shared = {
+      geom: new THREE.BoxGeometry(1, 1, 1),
+      wallMat: new THREE.MeshLambertMaterial({ map: makeWallTexture() }),
+      placedMats: makeBlockTextures(VARIANTS).map((map) => new THREE.MeshLambertMaterial({ map })),
+      woodMat: new THREE.MeshLambertMaterial({ map: makeWoodTexture() }),
+    };
+  }
+  return shared;
+}
 
 function Blocks({ room }: { room: Room }) {
   const ver = useGame((s) => s.voxVersion);
-  const placedMats = useMemo(() => makeBlockTextures(VARIANTS).map((map) => new THREE.MeshLambertMaterial({ map })), []);
-  const wallMat = useMemo(() => new THREE.MeshLambertMaterial({ map: makeWallTexture() }), []);
-  const geom = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const { geom, wallMat, placedMats } = useMemo(() => getShared(), []);
   const wallRef = useRef<THREE.InstancedMesh>(null);
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
   useLayoutEffect(() => {
@@ -58,19 +68,18 @@ function Blocks({ room }: { room: Room }) {
 function Chest({ def }: { def: ChestDef }) {
   const id = def.id;
   const opened = useGame((s) => s.opened[id]);
-  const wood = useMemo(() => makeWoodTexture(), []);
+  const { woodMat } = useMemo(() => getShared(), []);
   const rot = Math.atan2(def.nx, def.nz);
   return (
-    <group>
-      <group position={[def.x, 0, def.z]} rotation-y={rot}>
-        <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.8, 0.6, 0.6]} /><meshLambertMaterial map={wood} /></mesh>
-        <group position={[0, 0.6, -0.3]} rotation-x={opened ? -1.2 : 0}>
-          <mesh position={[0, 0.1, 0.3]}><boxGeometry args={[0.82, 0.2, 0.62]} /><meshLambertMaterial map={wood} /></mesh>
-          <mesh position={[0, 0.02, 0.62]}><boxGeometry args={[0.1, 0.16, 0.04]} /><meshLambertMaterial color="#c9c4b8" /></mesh>
-        </group>
-        {!opened && <mesh position={[0, 0.62, 0]}><boxGeometry args={[0.2, 0.06, 0.2]} /><meshBasicMaterial color="#4fd1a1" /></mesh>}
+    <group position={[def.x, 0, def.z]} rotation-y={rot}>
+      <mesh position={[0, 0.3, 0]} material={woodMat}><boxGeometry args={[0.8, 0.6, 0.6]} /></mesh>
+      <group position={[0, 0.6, -0.3]} rotation-x={opened ? -1.2 : 0}>
+        <mesh position={[0, 0.1, 0.3]} material={woodMat}><boxGeometry args={[0.82, 0.2, 0.62]} /></mesh>
+        <mesh position={[0, 0.02, 0.62]}><boxGeometry args={[0.1, 0.16, 0.04]} /><meshLambertMaterial color="#c9c4b8" /></mesh>
       </group>
-      <group position={[def.torch.x, 1.55, def.torch.z]}>
+      {!opened && <mesh position={[0, 0.62, 0]}><boxGeometry args={[0.2, 0.06, 0.2]} /><meshBasicMaterial color="#4fd1a1" /></mesh>}
+      <group position={[0, 1.48, -0.47]} rotation-x={0.32}>
+        <mesh position={[0, -0.14, -0.02]}><boxGeometry args={[0.12, 0.12, 0.08]} /><meshLambertMaterial color="#4a3a28" /></mesh>
         <mesh><boxGeometry args={[0.08, 0.4, 0.08]} /><meshLambertMaterial color="#6b4a22" /></mesh>
         <mesh position={[0, 0.25, 0]}><boxGeometry args={[0.1, 0.12, 0.1]} /><meshBasicMaterial color="#ffb347" /></mesh>
       </group>
@@ -167,8 +176,9 @@ function Player() {
     const L = look.current, P = body.current, k = input.keys;
     if (active) {
       L.yaw -= input.lookDX * 0.0025; L.pitch = Math.max(-1.5, Math.min(1.5, L.pitch - input.lookDY * 0.0025));
-      let f = (k.has(binds.forward) ? 1 : 0) - (k.has(binds.back) ? 1 : 0) + input.moveY;
-      let r = (k.has(binds.right) ? 1 : 0) - (k.has(binds.left) ? 1 : 0) + input.moveX;
+      const arrows = getArrowMove();
+      let f = (k.has(binds.forward) || (arrows && k.has("ArrowUp")) ? 1 : 0) - (k.has(binds.back) || (arrows && k.has("ArrowDown")) ? 1 : 0) + input.moveY;
+      let r = (k.has(binds.right) || (arrows && k.has("ArrowRight")) ? 1 : 0) - (k.has(binds.left) || (arrows && k.has("ArrowLeft")) ? 1 : 0) + input.moveX;
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
       stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint, game.layout.chests);
@@ -271,6 +281,12 @@ export function GameCanvas() {
     loadBinds();
     const kd = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (e.code === binds.fullscreen && !e.repeat) {
+        e.preventDefault();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else document.getElementById("game-root")?.requestFullscreen().catch(() => {});
+        return;
+      }
       if (e.code === "Space" || Object.values(binds).includes(e.code)) e.preventDefault();
       input.keys.add(e.code);
       if (e.repeat) return;
@@ -291,7 +307,7 @@ export function GameCanvas() {
     return () => { removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("wheel", wheel); removeEventListener("blur", blur); };
   }, []);
   return (
-    <Canvas camera={{ fov: 75, near: 0.05, far: 60 }} gl={{ antialias: false }} dpr={[1, 1.5]} className="absolute inset-0">
+    <Canvas camera={{ fov: 75, near: 0.05, far: 60 }} gl={{ antialias: false }} dpr={[1, 1.25]} className="absolute inset-0">
       <color attach="background" args={["#100e0c"]} />
       <fog attach="fog" args={["#100e0c", 8, 30]} />
       <ambientLight intensity={1.3} color="#ffe3c2" />
