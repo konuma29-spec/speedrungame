@@ -78,6 +78,21 @@ describe("block placement", () => {
     for (let i = 0; i < 30; i++) { stepBody(v, p, 0, 0, false, 1 / 60, true); possible ||= canPlaceBlock(v, p, underfootBlock(p), l); }
     expect(possible).toBe(true);
   });
+  it("lets the player drop onto their stack after jumping against the ceiling", () => {
+    const l = generateLayout(1), v = buildVoxels(l);
+    const p: Body = { x: 3.5, y: 0, z: 3.5, vy: 0, grounded: true };
+    for (let i = 0; i < 240; i++) {
+      stepBody(v, p, 0, 0, true, 1 / 60, false, l.chests);
+      if (!p.grounded && i % 10 === 0) {
+        const c = underfootBlock(p);
+        if (canPlaceBlock(v, p, c, l)) v.set(...c, 2);
+      }
+    }
+    expect(p.y).toBeLessThan(3.31);
+    for (let i = 0; i < 180; i++) stepBody(v, p, 0, 0, false, 1 / 60, false, l.chests);
+    expect(p.y).toBeCloseTo(3, 3);
+    expect(p.grounded).toBe(true);
+  });
   it("rejects blocks inside chests", () => {
     const l = generateLayout(1), v = buildVoxels(l), ch = l.chests[0];
     const p = { x: 3, y: 0, z: 3, vy: 0, grounded: true };

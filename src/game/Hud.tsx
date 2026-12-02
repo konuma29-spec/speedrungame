@@ -27,12 +27,12 @@ function Hand() {
   return (
     <div className="pointer-events-none absolute bottom-0 right-[18%] w-[15vw] min-w-28" aria-hidden>
       {sel === 0 && blocks > 0 && (
-        <div className="absolute -left-8 -top-10 grid h-20 w-20 grid-cols-2 gap-px border-2 border-hud bg-hud/90 p-1 shadow-md sm:-left-10 sm:-top-14 sm:h-28 sm:w-28">
+        <div className="absolute left-1/2 top-0 grid h-40 w-40 -translate-x-1/2 -translate-y-1/2 grid-cols-2 gap-px border-2 border-hud bg-hud/90 p-1 shadow-md sm:h-56 sm:w-56">
           {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
         </div>
       )}
       {sel === 1 && eyes > 0 && (
-        <div className="eye-item absolute -left-7 -top-10 h-20 w-20 sm:-left-9 sm:-top-14 sm:h-28 sm:w-28" />
+        <div className="eye-item absolute left-1/2 top-0 h-40 w-40 -translate-x-1/2 -translate-y-1/2 sm:h-56 sm:w-56" />
       )}
       <svg viewBox="0 0 200 260" className="block w-full" shapeRendering="crispEdges">
         <polygon points="0,62 52,20 160,86 200,260 26,260" className="fill-hand" />

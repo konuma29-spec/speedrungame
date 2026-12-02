@@ -106,7 +106,10 @@ export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boole
     p.vz = moveAxis("z", z.distance) ? 0 : z.velocity;
     const terminal = -(GRAVITY / 20) * VERTICAL_DRAG / (1 - VERTICAL_DRAG);
     const verticalDecay = VERTICAL_DRAG ** ticks;
-    const dy = (terminal * ticks + (p.vy - terminal) * (1 - verticalDecay) / (1 - VERTICAL_DRAG)) / 20;
+    // Integrate the exponential curve for fractional ticks. Using the discrete
+    // geometric-series denominator here creates phantom upward motion at vy = 0,
+    // which used to pin a player against the ceiling after stacking blocks.
+    const dy = (terminal * ticks + (p.vy - terminal) * (1 - verticalDecay) / -Math.log(VERTICAL_DRAG)) / 20;
     p.vy = terminal + (p.vy - terminal) * verticalDecay;
     if (moveAxis("y", dy)) { p.grounded = dy < 0; p.vy = 0; }
     else p.grounded = false;
