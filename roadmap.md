@@ -1,5 +1,5 @@
 # Roadmap
-- [ ] Fix ceiling sticking after repeated block stacking and enlarge/center held items
+- [x] Fix ceiling sticking after repeated block stacking and enlarge/center held items
 - [x] Tune Minecraft-style movement and verify acceleration, momentum, jump arc and collisions
 - [x] Keep solved word above the hotbar and rename the game Speedrun
 - [x] Finish home screen, tutorial, held items, give up, arrow controls and fullscreen

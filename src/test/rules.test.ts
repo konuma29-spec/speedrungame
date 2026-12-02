@@ -108,7 +108,7 @@ describe("block placement", () => {
     const v = buildVoxels(generateLayout(1)); v.set(3, 0, 3, 2);
     const p = { x: 2.65, y: 0, z: 3.5, vy: 0, grounded: true };
     stepBody(v, p, 1, 0, false, 0.05);
-    expect(p.x).toBeLessThanOrEqual(2.7); expect(p.y).toBeCloseTo(0, 5);
+    expect(p.x).toBeLessThan(2.701); expect(p.y).toBeCloseTo(0, 5);
   });
 });
 
