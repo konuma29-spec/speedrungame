@@ -46,6 +46,12 @@ describe("manual portal progression", () => {
     setState({ round: 1 }); startRound(300_000);
     expect(game.layout.word).not.toBe(word);
   });
+  it("avoids repeating the last saved word from a previous session on round one", () => {
+    localStorage.setItem("speedrun:lastWord", "PORTAL");
+    setState({ round: 1 }); startRound(300_000);
+    expect(game.layout.word).not.toBe("PORTAL");
+    expect(localStorage.getItem("speedrun:lastWord")).toBe(game.layout.word);
+  });
   it("pauses the timer while menu, sign, or guess modals are open", () => {
     vi.spyOn(Date, "now").mockReturnValue(100_000);
     startRound(300_000);

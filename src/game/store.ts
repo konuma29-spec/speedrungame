@@ -66,14 +66,22 @@ export function useGame<T>(sel: (s: S) => T) { return useSyncExternalStore(subsc
 
 export const toast = (text: string) => setState({ toast: { text, at: Date.now() } });
 const unlock = () => { if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock(); };
+const LAST_WORD_KEY = "speedrun:lastWord";
+function randomSeed() {
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) return crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+  return Math.floor(Math.random() * 2 ** 31);
+}
+function readLastWord() { try { return typeof localStorage !== "undefined" ? localStorage.getItem(LAST_WORD_KEY) : null; } catch { return null; } }
+function saveLastWord(word: string) { try { if (typeof localStorage !== "undefined") localStorage.setItem(LAST_WORD_KEY, word); } catch {} }
 
 export function startRound(estimateMs: number) {
   {
-    const previous = game.layout.word;
-    seed = Math.floor(Math.random() * 2 ** 31);
+    const avoid = new Set([game.layout.word, readLastWord()].filter(Boolean));
+    seed = randomSeed();
     let next = generateLayout(seed);
-    while (next.word === previous) next = generateLayout(++seed);
+    while (avoid.has(next.word)) next = generateLayout(++seed);
     game.layout = next;
+    saveLastWord(next.word);
   }
   game.vox = new EndlessRooms(seed, registerRoom);
   game.vox.rooms.set("0,0", { cx: 0, cz: 0, layout: { ...game.layout, chests: [...game.layout.chests], signs: [...game.layout.signs] }, vox: newRoomVox(game.layout) });
