@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord, visibleRooms, recordTravel, recordPlacement } from "./store";
 import { input, hud, heldActions, movementAxes } from "./input";
-import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture } from "./textures";
+import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture, makeBreakTextures } from "./textures";
 import { binds, getArrowMove, loadBinds } from "./keybinds";
-import { stepBody, raycast, canPlaceBlock, underfootBlock, EYE, type Body } from "./sim";
+import { stepBody, raycast, canPlaceBlock, canBreakBlock, stepBreak, underfootBlock, EYE, BREAK_STAGES, type Body, type BreakState } from "./sim";
 import { WALL_H, SIZE, type ChestDef, type SignDef } from "./maze";
 import type { Room } from "./rooms";
 import { canExit, portalLit, PORTAL_FRAMES } from "./rules";
@@ -16,14 +16,16 @@ const portalCenter = () => { const p = game.layout.portal; return { x: Math.roun
 
 const VARIANTS = 7;
 const TINT = { floor: new THREE.Color("#d9c7a8"), wall: new THREE.Color("#f2e8d8"), ceil: new THREE.Color("#a89c8a"), placed: new THREE.Color("#cfc7b8") };
-let shared: { geom: THREE.BoxGeometry; wallMat: THREE.MeshLambertMaterial; placedMats: THREE.MeshLambertMaterial[]; woodMat: THREE.MeshLambertMaterial } | null = null;
+let shared: { geom: THREE.BoxGeometry; breakGeom: THREE.BoxGeometry; wallMat: THREE.MeshLambertMaterial; placedMats: THREE.MeshLambertMaterial[]; woodMat: THREE.MeshLambertMaterial; breakMats: THREE.MeshBasicMaterial[] } | null = null;
 function getShared() {
   if (!shared) {
     shared = {
       geom: new THREE.BoxGeometry(1, 1, 1),
+      breakGeom: new THREE.BoxGeometry(1.006, 1.006, 1.006),
       wallMat: new THREE.MeshLambertMaterial({ map: makeWallTexture() }),
       placedMats: makeBlockTextures(VARIANTS).map((map) => new THREE.MeshLambertMaterial({ map })),
       woodMat: new THREE.MeshLambertMaterial({ map: makeWoodTexture() }),
+      breakMats: makeBreakTextures(BREAK_STAGES).map((map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 })),
     };
   }
   return shared;
@@ -132,6 +134,9 @@ function Player() {
   const hover = useRef<string>("");
   const lastWarn = useRef(0);
   const heldAt = useRef(0);
+  const breaking = useRef<BreakState>({ target: null, elapsed: 0 });
+  const breakMesh = useRef<THREE.Mesh>(null);
+  const { breakGeom, breakMats } = useMemo(() => getShared(), []);
   const round = useGame((s) => s.voxVersion === 0 ? 0 : s.estimates.length);
 
   useEffect(() => {
@@ -167,7 +172,7 @@ function Player() {
     return () => { el.removeEventListener("click", click); el.removeEventListener("contextmenu", ctx); document.removeEventListener("mousemove", move); document.removeEventListener("mousedown", down); document.removeEventListener("mouseup", up); document.removeEventListener("pointerlockchange", lock); };
   }, [camera, gl]);
 
-  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, input, game, getState, setState, startRound, openChest, answerSign, guessWord, insertEye, finishRound, sim: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) stepBody(game.vox, body.current, 0, 0, false, 1 / 60, false, game.layout.chests); } }; }, []);
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __game: unknown }).__game = { body, look, input, game, breaking, getState, setState, startRound, openChest, answerSign, guessWord, insertEye, finishRound, sim: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) stepBody(game.vox, body.current, 0, 0, false, 1 / 60, false, game.layout.chests); } }; }, []);
   const fwd = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -229,12 +234,33 @@ function Player() {
       }
       const hit = raycast(game.vox, [camera.position.x, camera.position.y, camera.position.z], [fwd.x, fwd.y, fwd.z], 5);
       if (!hit) continue;
-      if (a === "use" && hit.type === 2) { game.vox.set(...hit.hit, 0); setState((st) => ({ blocks: st.blocks + 1 })); bumpVox(); }
       if (a === "place" && hit.prev) {
         const st = getState();
         if (st.selected !== 0 || st.blocks <= 0) { toast(st.blocks <= 0 ? "No blocks left. Break one to get it back." : "Select slot 1 to place stone"); continue; }
         if (!canPlaceBlock(game.vox, P, hit.prev, game.layout)) continue;
         recordPlacement(); game.vox.set(...hit.prev, 2); setState({ blocks: st.blocks - 1 }); bumpVox();
+      }
+    }
+
+    // Hold to break blocks over 2 seconds with Minecraft-style crack stages.
+    const holdingBreak = active && !hover.current && (k.has(binds.breakBlock) || input.use);
+    const breakHit = holdingBreak ? raycast(game.vox, [camera.position.x, camera.position.y, camera.position.z], [fwd.x, fwd.y, fwd.z], 5) : null;
+    const breakTarget = breakHit && canBreakBlock(game.vox, breakHit.hit) ? breakHit.hit : null;
+    const { broken, stage } = stepBreak(breaking.current, breakTarget, holdingBreak, dt);
+    if (broken) {
+      const prevType = game.vox.get(...broken);
+      game.vox.set(...broken, 0);
+      if (prevType === 2) setState((st) => ({ blocks: st.blocks + 1 }));
+      bumpVox();
+    }
+    if (breakMesh.current) {
+      if (stage >= 0 && breaking.current.target) {
+        const [bx, by, bz] = breaking.current.target;
+        breakMesh.current.visible = true;
+        breakMesh.current.position.set(bx + 0.5, by + 0.5, bz + 0.5);
+        breakMesh.current.material = breakMats[stage];
+      } else {
+        breakMesh.current.visible = false;
       }
     }
 
@@ -253,7 +279,10 @@ function Player() {
       hud.dist.textContent = `${Math.round(pd)} blocks`;
     }
   });
-  return <pointLight color="#ffcf9a" intensity={3} distance={12} decay={1.2} position={[0, 0, 0]} ref={(l) => { if (l) { l.removeFromParent(); camera.add(l); } }} />;
+  return <>
+    <pointLight color="#ffcf9a" intensity={3} distance={12} decay={1.2} position={[0, 0, 0]} ref={(l) => { if (l) { l.removeFromParent(); camera.add(l); } }} />
+    <mesh ref={breakMesh} visible={false} renderOrder={2} geometry={breakGeom} material={breakMats[0]} />
+  </>;
 }
 
 function Ready() {

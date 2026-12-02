@@ -109,3 +109,48 @@ export function makeEyeTexture() {
   x.fillStyle = "#132919"; x.fillRect(7,6,3,5);
   return finish(c);
 }
+
+// 10-stage Minecraft-style pixel crack overlays for block breaking.
+export function makeBreakTextures(stages = 10) {
+  const branches = [
+    [[8, 8], [7, 7], [6, 6], [5, 5], [4, 4], [3, 3], [2, 2], [1, 1]],
+    [[8, 8], [9, 7], [10, 6], [11, 5], [12, 4], [13, 3], [14, 2], [15, 1]],
+    [[8, 8], [7, 9], [6, 10], [5, 11], [4, 12], [3, 13], [2, 14], [1, 15]],
+    [[8, 8], [9, 9], [10, 10], [11, 11], [12, 12], [13, 13], [14, 14], [15, 15]],
+    [[8, 8], [8, 6], [7, 4], [8, 2], [7, 0]],
+    [[8, 8], [8, 10], [9, 12], [8, 14], [9, 15]],
+    [[8, 8], [6, 8], [4, 7], [2, 8], [0, 7]],
+    [[8, 8], [10, 8], [12, 9], [14, 8], [15, 9]],
+    [[5, 5], [5, 7], [4, 9], [3, 10]],
+    [[11, 5], [12, 7], [11, 9], [13, 11]],
+    [[5, 11], [7, 12], [9, 11], [11, 13]],
+    [[11, 11], [9, 13], [7, 14], [5, 13]],
+  ];
+  return Array.from({ length: stages }, (_, stage) => {
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const x = c.getContext("2d"); if (!x) throw new Error("Canvas unavailable");
+    const progress = (stage + 1) / stages;
+    const activeBranches = Math.min(branches.length, 2 + Math.floor(progress * branches.length));
+    for (let b = 0; b < activeBranches; b++) {
+      const pts = branches[b];
+      const count = Math.max(1, Math.ceil(pts.length * progress));
+      for (let i = 0; i < count; i++) {
+        const [px, py] = pts[i];
+        x.fillStyle = "rgba(12, 10, 8, 0.85)";
+        x.fillRect(px, py, 1, 1);
+        if (stage >= 4 && i < count - 1) {
+          x.fillStyle = "rgba(12, 10, 8, 0.45)";
+          x.fillRect(Math.min(15, px + 1), py, 1, 1);
+        }
+        if (stage >= 7) {
+          x.fillStyle = "rgba(0, 0, 0, 0.55)";
+          x.fillRect(px, Math.min(15, py + 1), 1, 1);
+        }
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  });
+}

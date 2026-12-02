@@ -144,3 +144,34 @@ export function canPlaceBlock(v: Voxels, p: Body, c: [number, number, number], l
 export function underfootBlock(p: Body): [number, number, number] {
   return [Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)];
 }
+
+export const BREAK_TIME = 2;
+export const BREAK_STAGES = 10;
+export interface BreakState { target: [number, number, number] | null; elapsed: number }
+
+export function canBreakBlock(v: Voxels, c: [number, number, number]) {
+  return c[1] >= 0 && c[1] < WALL_H && v.get(c[0], c[1], c[2]) !== 0;
+}
+
+export function breakStage(elapsed: number) {
+  if (elapsed <= 0) return -1;
+  return Math.min(BREAK_STAGES - 1, Math.floor((elapsed / BREAK_TIME) * BREAK_STAGES));
+}
+
+export function stepBreak(state: BreakState, target: [number, number, number] | null, holding: boolean, dt: number) {
+  if (!holding || !target) {
+    state.target = null; state.elapsed = 0;
+    return { broken: null as [number, number, number] | null, stage: -1 };
+  }
+  if (!state.target || state.target[0] !== target[0] || state.target[1] !== target[1] || state.target[2] !== target[2]) {
+    state.target = [target[0], target[1], target[2]];
+    state.elapsed = 0;
+  }
+  state.elapsed += Math.max(0, dt);
+  if (state.elapsed >= BREAK_TIME) {
+    const broken: [number, number, number] = [state.target[0], state.target[1], state.target[2]];
+    state.target = null; state.elapsed = 0;
+    return { broken, stage: -1 };
+  }
+  return { broken: null as [number, number, number] | null, stage: breakStage(state.elapsed) };
+}

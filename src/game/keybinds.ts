@@ -4,7 +4,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: "forward", label: "Move forward" }, { id: "back", label: "Move back" },
   { id: "left", label: "Move left" }, { id: "right", label: "Move right" },
   { id: "jump", label: "Jump" }, { id: "sprint", label: "Sprint" },
-  { id: "use", label: "Open / use" }, { id: "breakBlock", label: "Pick up block / use" },
+  { id: "use", label: "Open / use" }, { id: "breakBlock", label: "Break block / use" },
   { id: "place", label: "Place block" }, { id: "guess", label: "Guess word" }, { id: "fullscreen", label: "Fullscreen" },
 ];
 export const DEFAULT_BINDS: Record<Action, string> = {

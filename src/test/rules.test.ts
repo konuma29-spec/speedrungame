@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { penaltyAfterGuess, isCorrectGuess, canExit, portalLit, scoreGuess, PORTAL_FRAMES } from "@/game/rules";
-import { generateLayout } from "@/game/maze";
+import { generateLayout, WALL_H } from "@/game/maze";
 
 describe("game rules", () => {
   it("adds 30 seconds for a wrong word guess", () => {
@@ -35,7 +35,7 @@ describe("game rules", () => {
   });
 });
 
-import { buildVoxels, moveSpeed, SPEED, SPRINT, PATH_BOOST, canPlaceBlock, underfootBlock, stepBody, type Body } from "@/game/sim";
+import { buildVoxels, moveSpeed, SPEED, SPRINT, PATH_BOOST, canPlaceBlock, canBreakBlock, stepBreak, BREAK_TIME, underfootBlock, stepBody, type Body, type BreakState } from "@/game/sim";
 describe("movement speed", () => {
   const v = buildVoxels(generateLayout(1));
   it("sprinting is 1.3x walking like Minecraft", () => {
@@ -118,5 +118,45 @@ describe("never-ending maze", () => {
     let edge = 0;
     for (let i = 0; i < 19; i++) if (!l.tiles[i * 19]) edge++;
     expect(edge).toBeGreaterThan(0);
+  });
+});
+
+describe("block breaking", () => {
+  it("breaks a block after 2 seconds with 10 crack stages", () => {
+    const state: BreakState = { target: null, elapsed: 0 };
+    const target: [number, number, number] = [2, 1, 2];
+    expect(BREAK_TIME).toBe(2);
+    const early = stepBreak(state, target, true, 0.25);
+    expect(early.broken).toBeNull();
+    expect(early.stage).toBe(1);
+    const late = stepBreak(state, target, true, 1.65);
+    expect(late.broken).toBeNull();
+    expect(late.stage).toBe(9);
+    const done = stepBreak(state, target, true, 0.15);
+    expect(done.broken).toEqual(target);
+    expect(done.stage).toBe(-1);
+  });
+
+  it("resets break progress when releasing or switching blocks", () => {
+    const state: BreakState = { target: null, elapsed: 0 };
+    stepBreak(state, [2, 1, 2], true, 1.2);
+    expect(state.elapsed).toBeCloseTo(1.2, 5);
+    stepBreak(state, [3, 1, 2], true, 0.2);
+    expect(state.elapsed).toBeCloseTo(0.2, 5);
+    const released = stepBreak(state, [3, 1, 2], false, 0.1);
+    expect(released.stage).toBe(-1);
+    expect(state.elapsed).toBe(0);
+  });
+
+  it("allows breaking walls and placed blocks, but never floor, ceiling, or air", () => {
+    const v = buildVoxels(generateLayout(1));
+    v.set(3, 0, 3, 2);
+    v.set(3, 1, 3, 1);
+    v.set(3, 2, 3, 0);
+    expect(canBreakBlock(v, [3, 0, 3])).toBe(true);
+    expect(canBreakBlock(v, [3, 1, 3])).toBe(true);
+    expect(canBreakBlock(v, [3, 2, 3])).toBe(false);
+    expect(canBreakBlock(v, [3, -1, 3])).toBe(false);
+    expect(canBreakBlock(v, [3, WALL_H, 3])).toBe(false);
   });
 });
