@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getState, setState, startRound, openChest, insertEye, finishRound, guessWord, game, currentElapsed, openModal, answerSign } from "@/game/store";
+import { getState, setState, startRound, startNewGame, giveUp, openChest, insertEye, finishRound, guessWord, game, currentElapsed, openModal, answerSign } from "@/game/store";
 
 describe("manual portal progression", () => {
   beforeEach(() => {
@@ -67,6 +67,20 @@ describe("manual portal progression", () => {
     }
     expect(getState().letters.every(Boolean)).toBe(true);
     expect(getState().wordSolved).toBe(true);
+  });
+  it("give up returns home without recording a completed run", () => {
+    giveUp();
+    expect(getState().phase).toBe("home");
+    expect(getState().times).toEqual([]);
+    expect(getState().modal).toBe(null);
+  });
+  it("new game resets both rounds and previous reports", () => {
+    setState({ round: 2, times: [50_000], estimates: [60_000] });
+    startNewGame();
+    expect(getState().round).toBe(1);
+    expect(getState().phase).toBe("intro");
+    expect(getState().times).toEqual([]);
+    expect(getState().estimates).toEqual([]);
   });
   it("records errors, timings and improvement data after escape", () => {
     vi.spyOn(Date, "now").mockReturnValue(100_000); startRound(300_000);

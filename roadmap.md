@@ -1,4 +1,8 @@
 # Roadmap
+- [x] Finish home screen, tutorial, held items, give up, arrow controls and fullscreen
+- [x] Pause guessing/math time and unlock waypoint from all six clues
+- [x] Reduce rendering overhead, support wall torches, and verify screen fit and hotbar
+- [x] Run gameplay tests and desktop/mobile/fullscreen browser checks
 - [x] Generate unique connected rooms with new chests/signs instead of repeating tiles
 - [x] Generate different layouts and words in both rounds
 - [x] Pause menu time and support held actions plus airborne speed carry

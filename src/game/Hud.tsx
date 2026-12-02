@@ -46,10 +46,10 @@ function Hotbar() {
   const eyes = useGame((s) => s.eyes);
   const blocks = useGame((s) => s.blocks), sel = useGame((s) => s.selected);
   return (
-    <div className="absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 gap-0.5 rounded-sm bg-hud/40 p-0.5 sm:bottom-3 sm:gap-1 sm:p-1">
+    <div aria-label="Hotbar" className="absolute bottom-2 left-1/2 z-20 grid w-[min(94vw,22rem)] grid-cols-9 -translate-x-1/2 gap-0.5 rounded-sm bg-hud/40 p-0.5 sm:bottom-3 sm:w-[min(94vw,33rem)] sm:gap-1 sm:p-1">
       {Array.from({ length: 9 }, (_, i) => (
         <Button variant="ghost" key={i} onClick={() => setState({ selected: i })} aria-label={i === 1 ? `Eye of Ender: ${eyes}` : `Slot ${i + 1}`}
-          className={`relative h-9 w-9 p-0 border-2 bg-hud/50 sm:h-14 sm:w-14 ${i === sel ? "border-foreground" : "border-hud/70"}`}>
+          className={`relative aspect-square h-auto w-full p-0 border-2 bg-hud/50 ${i === sel ? "border-foreground" : "border-hud/70"}`}>
           {i === 0 && blocks > 0 && (<>
             <span className="absolute inset-1.5 grid sm:inset-2 grid-cols-2 gap-px bg-hud/80 p-px">
               {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
@@ -165,9 +165,6 @@ function HomeScreen() {
     </Screen>
   );
 }
-    </Modal>
-  );
-}
 
 function Waypoint() {
   const solved = useGame((s) => s.wordSolved);
@@ -190,7 +187,7 @@ function Toast() {
 }
 
 function Modal({ children }: { children: React.ReactNode }) {
-  return <div className="absolute inset-0 grid place-items-center bg-hud/60 p-4"><div className="max-h-[92dvh] w-full max-w-md overflow-y-auto border-4 border-panel-edge bg-panel p-6 text-foreground">{children}</div></div>;
+  return <div className="pointer-events-auto absolute inset-0 z-30 grid place-items-center bg-hud/60 p-3"><div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto border-4 border-panel-edge bg-panel p-4 text-foreground sm:p-6">{children}</div></div>;
 }
 
 function SignModal({ id }: { id: number }) {
@@ -271,7 +268,7 @@ function EstimateScreen() {
 }
 
 function Screen({ children }: { children: React.ReactNode }) {
-  return <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-hud/75 p-3 sm:p-4"><div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto border-4 border-panel-edge bg-panel p-4 text-foreground sm:p-6">{children}</div></div>;
+  return <div className="pointer-events-auto absolute inset-0 flex items-center justify-center overflow-y-auto bg-hud/75 p-3 sm:p-4"><div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto border-4 border-panel-edge bg-panel p-4 text-foreground sm:p-6">{children}</div></div>;
 }
 
 function Compare({ est, time }: { est: number; time: number }) {

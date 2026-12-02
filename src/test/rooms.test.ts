@@ -52,6 +52,14 @@ describe("unique endless rooms", () => {
       }
     }
   });
+  it("gives every torch a supporting wall after carving the portal room", () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const layout = generateLayout(seed * 1337), vox = buildVoxels(layout);
+      for (const ch of layout.chests) {
+        expect(vox.get(Math.floor(ch.torch.x - ch.nx * 0.15), 1, Math.floor(ch.torch.z - ch.nz * 0.15))).toBe(1);
+      }
+    }
+  });
   it("blocks the player from phasing through chests", () => {
     const layout = generateLayout(42);
     const vox = buildVoxels(layout);

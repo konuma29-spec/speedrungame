@@ -3,11 +3,16 @@ import { SIZE, TILES, B, WALL_H, wrap, type ChestDef, type Layout } from "./maze
 const YL = WALL_H + 2;
 export class Voxels {
   data = new Uint8Array(SIZE * SIZE * YL);
+  revision = 0;
   // x/z wrap: the maze repeats forever in every direction
   idx(x: number, y: number, z: number) { return ((y + 1) * SIZE + wrap(z)) * SIZE + wrap(x); }
   inside(_x: number, y: number, _z: number) { return y >= -1 && y <= WALL_H; }
   get(x: number, y: number, z: number) { return this.inside(x, y, z) ? this.data[this.idx(x, y, z)] : 1; }
-  set(x: number, y: number, z: number, v: number) { if (this.inside(x, y, z)) this.data[this.idx(x, y, z)] = v; }
+  set(x: number, y: number, z: number, v: number) {
+    if (!this.inside(x, y, z)) return;
+    const i = this.idx(x, y, z);
+    if (this.data[i] !== v) { this.data[i] = v; this.revision++; }
+  }
   empty(x: number, y: number, z: number) { return this.inside(x, y, z) && this.data[this.idx(x, y, z)] === 0; }
   exposed(x: number, y: number, z: number) {
     return this.empty(x + 1, y, z) || this.empty(x - 1, y, z) || this.empty(x, y + 1, z) || this.empty(x, y - 1, z) || this.empty(x, y, z + 1) || this.empty(x, y, z - 1);

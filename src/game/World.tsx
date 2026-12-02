@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, toast, setState, insertEye, closeModal, startRound, answerSign, guessWord, visibleRooms, recordTravel, recordPlacement } from "./store";
-import { input, hud, heldActions } from "./input";
+import { input, hud, heldActions, movementAxes } from "./input";
 import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture } from "./textures";
 import { binds, getArrowMove, loadBinds } from "./keybinds";
 import { stepBody, raycast, canPlaceBlock, underfootBlock, EYE, type Body } from "./sim";
@@ -30,7 +30,7 @@ function getShared() {
 }
 
 function Blocks({ room }: { room: Room }) {
-  const ver = useGame((s) => s.voxVersion);
+  const ver = useGame(() => room.vox.revision);
   const { geom, wallMat, placedMats } = useMemo(() => getShared(), []);
   const wallRef = useRef<THREE.InstancedMesh>(null);
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
@@ -52,17 +52,18 @@ function Blocks({ room }: { room: Room }) {
         wall.setColorAt(wc++, c.copy(y < 0 ? TINT.floor : y === WALL_H ? TINT.ceil : TINT.wall).multiplyScalar(jitter));
       }
     }
-    if (wall) { wall.count = wc; wall.instanceMatrix.needsUpdate = true; if (wall.instanceColor) wall.instanceColor.needsUpdate = true; }
+    if (wall) { wall.count = wc; wall.instanceMatrix.needsUpdate = true; if (wall.instanceColor) wall.instanceColor.needsUpdate = true; wall.computeBoundingSphere(); }
     refs.current.forEach((mesh, i) => {
       if (!mesh) return;
       mesh.count = counts[i]; mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
     });
   }, [ver, room]);
-  return (<>
-    <instancedMesh ref={wallRef} args={[geom, wallMat, 12000]} frustumCulled={false} />
-    {placedMats.map((mat, i) => <instancedMesh key={i} ref={(el) => { refs.current[i] = el; }} args={[geom, mat, 400]} frustumCulled={false} />)}
-  </>);
+  return (<group dispose={null}>
+    <instancedMesh ref={wallRef} args={[geom, wallMat, 12000]} />
+    {placedMats.map((mat, i) => <instancedMesh key={i} ref={(el) => { refs.current[i] = el; }} args={[geom, mat, 400]} />)}
+  </group>);
 }
 
 function Chest({ def }: { def: ChestDef }) {
@@ -72,9 +73,9 @@ function Chest({ def }: { def: ChestDef }) {
   const rot = Math.atan2(def.nx, def.nz);
   return (
     <group position={[def.x, 0, def.z]} rotation-y={rot}>
-      <mesh position={[0, 0.3, 0]} material={woodMat}><boxGeometry args={[0.8, 0.6, 0.6]} /></mesh>
+      <mesh position={[0, 0.3, 0]} material={woodMat} dispose={null}><boxGeometry args={[0.8, 0.6, 0.6]} /></mesh>
       <group position={[0, 0.6, -0.3]} rotation-x={opened ? -1.2 : 0}>
-        <mesh position={[0, 0.1, 0.3]} material={woodMat}><boxGeometry args={[0.82, 0.2, 0.62]} /></mesh>
+        <mesh position={[0, 0.1, 0.3]} material={woodMat} dispose={null}><boxGeometry args={[0.82, 0.2, 0.62]} /></mesh>
         <mesh position={[0, 0.02, 0.62]}><boxGeometry args={[0.1, 0.16, 0.04]} /><meshLambertMaterial color="#c9c4b8" /></mesh>
       </group>
       {!opened && <mesh position={[0, 0.62, 0]}><boxGeometry args={[0.2, 0.06, 0.2]} /><meshBasicMaterial color="#4fd1a1" /></mesh>}
@@ -176,9 +177,9 @@ function Player() {
     const L = look.current, P = body.current, k = input.keys;
     if (active) {
       L.yaw -= input.lookDX * 0.0025; L.pitch = Math.max(-1.5, Math.min(1.5, L.pitch - input.lookDY * 0.0025));
-      const arrows = getArrowMove();
-      let f = (k.has(binds.forward) || (arrows && k.has("ArrowUp")) ? 1 : 0) - (k.has(binds.back) || (arrows && k.has("ArrowDown")) ? 1 : 0) + input.moveY;
-      let r = (k.has(binds.right) || (arrows && k.has("ArrowRight")) ? 1 : 0) - (k.has(binds.left) || (arrows && k.has("ArrowLeft")) ? 1 : 0) + input.moveX;
+      const axes = movementAxes(k, binds, getArrowMove());
+      let f = axes.forward + input.moveY;
+      let r = axes.right + input.moveX;
       const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
       const sy = Math.sin(L.yaw), cy = Math.cos(L.yaw);
       stepBody(game.vox, P, -sy * f + cy * r, -cy * f - sy * r, k.has(binds.jump) || input.jump, dt, k.has(binds.sprint) || input.sprint, game.layout.chests);
@@ -307,7 +308,7 @@ export function GameCanvas() {
     return () => { removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("wheel", wheel); removeEventListener("blur", blur); };
   }, []);
   return (
-    <Canvas camera={{ fov: 75, near: 0.05, far: 60 }} gl={{ antialias: false }} dpr={[1, 1.25]} className="absolute inset-0">
+    <Canvas camera={{ fov: 75, near: 0.05, far: 32 }} gl={{ antialias: false, powerPreference: "high-performance" }} dpr={1} className="absolute inset-0">
       <color attach="background" args={["#100e0c"]} />
       <fog attach="fog" args={["#100e0c", 8, 30]} />
       <ambientLight intensity={1.3} color="#ffe3c2" />

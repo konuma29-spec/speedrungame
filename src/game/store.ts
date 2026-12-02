@@ -95,7 +95,7 @@ export function openChest(id: number) {
 export function openModal(m: Modal) { setState({ modal: m }); unlock(); }
 export function closeModal() {
   setState({ modal: null });
-  if (typeof document !== "undefined" && matchMedia("(pointer: fine)").matches) {
+  if (state.phase === "playing" && typeof document !== "undefined" && matchMedia("(pointer: fine)").matches) {
     const canvas = document.querySelector("canvas");
     if (canvas && !document.pointerLockElement) {
       const request = canvas.requestPointerLock();
