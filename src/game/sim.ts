@@ -30,7 +30,13 @@ export function buildVoxels(layout: Layout) {
 
 export const PLAYER_R = 0.3, PLAYER_H = 1.7, EYE = 1.55;
 export const CHEST_H = 0.8;
-export const SPEED = 4.2, PATH_BOOST = 1.6, SPRINT = 1.4, SPRINT_JUMP = 1.3, GRAVITY = 25, JUMP_V = 9;
+// Java-style ordinary block movement, in blocks/seconds. Stone markers retain
+// this game's deliberate speed bonus; full blocks never auto-step.
+export const SPEED = 4.317, PATH_BOOST = 1.6, SPRINT = 1.3;
+export const GRAVITY = 32, JUMP_V = 8.4;
+export const GROUND_FRICTION = 0.546, AIR_FRICTION = 0.91, VERTICAL_DRAG = 0.98;
+export const AIR_ACCEL = 0.02 * 0.98 * 20, SPRINT_JUMP_IMPULSE = 4;
+export const JUMP_REPEAT_DELAY = 0.5;
 
 function overlapsChest(x: number, y: number, z: number, ch: ChestDef) {
   const hx = ch.nx ? 0.3 : 0.4, hz = ch.nz ? 0.3 : 0.4;
@@ -46,43 +52,65 @@ export function collides(v: Voxels, x: number, y: number, z: number, chests?: re
   return false;
 }
 
-export interface Body { x: number; y: number; z: number; vy: number; grounded: boolean; boost?: number; airSpeed?: number; vx?: number; vz?: number }
+export interface Body { x: number; y: number; z: number; vy: number; grounded: boolean; vx?: number; vz?: number; jumpCooldown?: number }
 
 export function onPath(v: Voxels, p: Body) {
   return p.grounded && v.get(Math.floor(p.x), Math.floor(p.y - 0.05), Math.floor(p.z)) === 2;
 }
 
 export function moveSpeed(v: Voxels, p: Body, sprint: boolean) {
-  if (!p.grounded && p.airSpeed !== undefined) return p.airSpeed;
-  const air = p.grounded ? 1 : p.boost ?? 1;
-  return SPEED * (onPath(v, p) ? PATH_BOOST : 1) * (sprint ? SPRINT : 1) * air;
+  return SPEED * (onPath(v, p) ? PATH_BOOST : 1) * (sprint ? SPRINT : 1);
 }
 
 export function stepBody(v: Voxels, p: Body, mx: number, mz: number, jump: boolean, dt: number, sprint = false, chests?: readonly ChestDef[]) {
-  if (p.grounded) p.boost = 1;
-  const takeoffSpeed = moveSpeed(v, p, sprint);
-  if (jump && p.grounded) {
-    p.vy = JUMP_V; p.airSpeed = takeoffSpeed * (sprint && (mx || mz) ? SPRINT_JUMP : 1);
-    p.grounded = false; p.boost = sprint && (mx || mz) ? SPRINT_JUMP : 1;
-    p.vx = mx * p.airSpeed; p.vz = mz * p.airSpeed;
-  }
-  const sp = moveSpeed(v, p, sprint) * dt;
-  const tryAxis = (nx: number, nz: number) => {
-    if (!collides(v, nx, p.y, nz, chests)) { p.x = nx; p.z = nz; return; }
-  };
-  if (p.grounded || mx || mz) { p.vx = mx * sp / dt; p.vz = mz * sp / dt; }
-  tryAxis(p.x + (p.vx ?? 0) * dt, p.z);
-  tryAxis(p.x, p.z + (p.vz ?? 0) * dt);
-  p.vy -= GRAVITY * dt;
-  const ny = p.y + p.vy * dt;
-  if (collides(v, p.x, ny, p.z, chests)) {
-    if (p.vy < 0) {
-      p.y = collides(v, p.x, ny, p.z) ? Math.floor(ny) + 1 : CHEST_H;
-      p.grounded = true; delete p.airSpeed;
-      if (collides(v, p.x, p.y, p.z, chests)) p.y = Math.ceil(ny);
+  if (dt <= 0) return;
+  const length = Math.hypot(mx, mz);
+  if (length > 1) { mx /= length; mz /= length; }
+  if (!jump) p.jumpCooldown = 0;
+  // Fractional integration of Minecraft's 20 Hz velocity recurrence avoids
+  // a 20 Hz camera while preserving its acceleration, drag and jump arc.
+  for (let remaining = Math.min(dt, 0.05); remaining > 1e-8;) {
+    const h = Math.min(remaining, 1 / 120), ticks = h * 20;
+    remaining -= h;
+    p.jumpCooldown = Math.max(0, (p.jumpCooldown ?? 0) - h);
+    if (jump && p.grounded && p.jumpCooldown === 0) {
+      p.vy = JUMP_V;
+      p.jumpCooldown = JUMP_REPEAT_DELAY;
+      if (sprint && length > 0) {
+        p.vx = (p.vx ?? 0) + mx * SPRINT_JUMP_IMPULSE;
+        p.vz = (p.vz ?? 0) + mz * SPRINT_JUMP_IMPULSE;
+      }
+      p.grounded = false;
     }
-    p.vy = 0;
-  } else { p.y = ny; if (p.grounded) p.boost = p.boost ?? 1; p.grounded = false; }
+    const friction = p.grounded ? GROUND_FRICTION : AIR_FRICTION;
+    const decay = friction ** ticks;
+    const speed = moveSpeed(v, p, sprint);
+    const integrate = (velocity: number, axis: number) => {
+      const target = p.grounded ? axis * speed * friction : axis * AIR_ACCEL * (sprint ? SPRINT : 1) * friction / (1 - friction);
+      return {
+        distance: (target / friction * ticks + (velocity - target) * (1 - decay) / (1 - friction)) / 20,
+        velocity: target + (velocity - target) * decay,
+      };
+    };
+    const x = integrate(p.vx ?? 0, mx), z = integrate(p.vz ?? 0, mz);
+    const moveAxis = (axis: "x" | "y" | "z", distance: number) => {
+      const start = p[axis];
+      const blocked = (fraction: number) => collides(v, axis === "x" ? start + distance * fraction : p.x, axis === "y" ? start + distance * fraction : p.y, axis === "z" ? start + distance * fraction : p.z, chests);
+      if (!blocked(1)) { p[axis] += distance; return false; }
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (blocked(mid)) hi = mid; else lo = mid; }
+      p[axis] += distance * lo;
+      return true;
+    };
+    p.vx = moveAxis("x", x.distance) ? 0 : x.velocity;
+    p.vz = moveAxis("z", z.distance) ? 0 : z.velocity;
+    const terminal = -(GRAVITY / 20) * VERTICAL_DRAG / (1 - VERTICAL_DRAG);
+    const verticalDecay = VERTICAL_DRAG ** ticks;
+    const dy = (terminal * ticks + (p.vy - terminal) * (1 - verticalDecay) / (1 - VERTICAL_DRAG)) / 20;
+    p.vy = terminal + (p.vy - terminal) * verticalDecay;
+    if (moveAxis("y", dy)) { p.grounded = dy < 0; p.vy = 0; }
+    else p.grounded = false;
+  }
 }
 
 export function raycast(v: Voxels, o: [number, number, number], d: [number, number, number], max = 5) {

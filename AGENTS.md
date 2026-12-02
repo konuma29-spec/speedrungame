@@ -41,3 +41,4 @@ use the editor.
 - Dev-only `window.__game` exposes body/look refs, game, getState/setState, startRound/openChest/answerSign/guessWord/insertEye/finishRound and fixed-step sim(seconds); `[data-scene-ready]` signals the first rendered frame.
 - Scene resources are shared and retained across room unmounts; per-room voxel revisions update only changed instanced meshes, recomputing bounds for safe frustum culling.
 - The game container is viewport-fixed and all overlay panels scroll within viewport bounds so windowed/fullscreen views retain the complete HUD.
+- Movement integrates the ordinary-block 20 Hz Minecraft-style velocity recurrence fractionally in sim.ts, preserving smooth rendering and testable drag, acceleration, jump impulse and collision; marker speed boosts and no auto-step remain intentional game differences.

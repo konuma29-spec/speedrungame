@@ -66,12 +66,14 @@ function Hotbar() {
 function LetterRack() {
   const letters = useGame((s) => s.letters);
   const lastGuess = useGame((s) => s.guesses[s.guesses.length - 1]);
-  const result = lastGuess ? scoreGuess(game.layout.word, lastGuess) : null;
+  const solved = useGame((s) => s.wordSolved);
+  const displayedWord = solved ? game.layout.word : lastGuess;
+  const result = displayedWord ? scoreGuess(game.layout.word, displayedWord) : null;
   return (
     <div className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1 sm:bottom-[5rem]">
-      {lastGuess && result && (
-        <div className="flex gap-1" aria-label={`Last guess: ${lastGuess}`}>
-          {lastGuess.split("").map((l, j) => (
+      {displayedWord && result && (
+        <div className="flex gap-1" aria-label={`${solved ? "Correct word" : "Last guess"}: ${displayedWord}`}>
+          {displayedWord.split("").map((l, j) => (
             <span key={j} aria-label={`${l}: ${result[j]}`} className={`word-tile word-${result[j]} !h-6 !w-6 !text-sm sm:!h-8 sm:!w-8 sm:!text-lg`}>{l}</span>
           ))}
         </div>
@@ -151,7 +153,7 @@ function HomeScreen() {
   const [board, setBoard] = useState<Entry[] | null>(null);
   return (
     <Screen>
-      <h1 className="font-pixel text-3xl text-primary sm:text-5xl">Block Escape Room</h1>
+      <h1 className="font-pixel text-3xl text-primary sm:text-5xl">Speedrun</h1>
       <p className="mt-2 font-mono text-xl text-muted-foreground">Estimate your time, collect 12 eyes, crack the 6-letter word, and escape the maze.</p>
       <div className="mt-5 flex flex-col gap-2">
         <Button variant="ghost" onClick={startNewGame} className="w-full bg-primary py-3 font-pixel text-xl text-primary-foreground">New Game</Button>
@@ -246,7 +248,7 @@ function EstimateScreen() {
   const [board, setBoard] = useState<Entry[] | null>(null);
   return (
     <Screen>
-      <h1 className="font-pixel text-3xl text-primary sm:text-4xl">Block Escape Room</h1>
+      <h1 className="font-pixel text-3xl text-primary sm:text-4xl">Speedrun</h1>
       <p className="mt-1 font-mono text-lg text-muted-foreground">Round {round} of 2{round === 2 ? " · this run goes on the leaderboard" : " · practice run"}</p>
       <ul className="my-3 space-y-0.5 font-mono text-lg">
         <li>Find 12 eyes in chests and insert them into the original portal yourself. New rooms continue generating as you explore.</li>

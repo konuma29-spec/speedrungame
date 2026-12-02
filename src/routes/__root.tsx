@@ -81,10 +81,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Block Escape Room" },
+      { title: "Speedrun" },
       { name: "description", content: "A first-person block maze that trains time management." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Block Escape Room" },
+      { property: "og:title", content: "Speedrun" },
       { property: "og:description", content: "A first-person block maze that trains time management." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
