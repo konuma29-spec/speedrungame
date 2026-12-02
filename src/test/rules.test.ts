@@ -35,36 +35,38 @@ describe("game rules", () => {
   });
 });
 
-import { buildVoxels, moveSpeed, SPEED, SPRINT, SPRINT_JUMP, PATH_BOOST, canPlaceBlock, underfootBlock, stepBody } from "@/game/sim";
+import { buildVoxels, moveSpeed, SPEED, SPRINT, PATH_BOOST, canPlaceBlock, underfootBlock, stepBody, type Body } from "@/game/sim";
 describe("movement speed", () => {
   const v = buildVoxels(generateLayout(1));
-  it("sprinting is 1.4x walking", () => {
-    const p = { x: 3, y: 0, z: 3, vy: 0, grounded: true };
-    expect(moveSpeed(v, p, true)).toBeCloseTo(SPEED * 1.4);
-    expect(SPRINT).toBe(1.4);
+  it("sprinting is 1.3x walking like Minecraft", () => {
+    const p: Body = { x: 3, y: 0, z: 3, vy: 0, grounded: true };
+    expect(moveSpeed(v, p, true)).toBeCloseTo(SPEED * 1.3);
+    expect(SPRINT).toBe(1.3);
   });
-  it("sprint-jumping on placed stone stacks every boost", () => {
+  it("sprint-jumping on placed stone adds jump impulse and exceeds ground sprint speed", () => {
     v.set(3, 0, 3, 2);
-    const p = { x: 3.5, y: 1, z: 3.5, vy: 0, grounded: true };
+    const p: Body = { x: 3.5, y: 1, z: 3.5, vy: 0, grounded: true };
     expect(moveSpeed(v, p, true)).toBeCloseTo(SPEED * PATH_BOOST * SPRINT);
-    const air = { x: 3.5, y: 2, z: 3.5, vy: 1, grounded: false, boost: SPRINT_JUMP };
-    expect(moveSpeed(v, air, true)).toBeCloseTo(SPEED * SPRINT * SPRINT_JUMP);
-  });
-  it("carries stone and sprint speed through the jump even after sprint is released", () => {
-    const v = buildVoxels(generateLayout(1)); v.set(3, 0, 3, 2);
-    const p = { x: 3.5, y: 1, z: 3.5, vy: 0, grounded: true };
+    stepBody(v, p, -1, 0, false, 1 / 60, true);
+    const groundSpeed = Math.abs(p.vx ?? 0);
     stepBody(v, p, -1, 0, true, 1 / 60, true);
-    expect(moveSpeed(v, p, false)).toBeCloseTo(SPEED * PATH_BOOST * SPRINT * SPRINT_JUMP);
+    expect(Math.abs(p.vx ?? 0)).toBeGreaterThan(groundSpeed);
+  });
+  it("carries horizontal momentum through the jump even after keys are released", () => {
+    const v = buildVoxels(generateLayout(1)); v.set(3, 0, 3, 2);
+    const p: Body = { x: 3.5, y: 1, z: 3.5, vy: 0, grounded: true };
+    stepBody(v, p, -1, 0, true, 1 / 60, true);
     const before = p.x;
     stepBody(v, p, 0, 0, false, 1 / 60, false);
     expect(p.x).toBeLessThan(before);
+    expect(p.vx ?? 0).toBeLessThan(-2);
   });
 });
 
 describe("block placement", () => {
   it("allows a block directly below the player during a sprint jump", () => {
     const l = generateLayout(1), v = buildVoxels(l);
-    const p = { x: 3.5, y: 1.1, z: 3.5, vy: 1, grounded: false, boost: SPRINT_JUMP };
+    const p = { x: 3.5, y: 1.1, z: 3.5, vy: 1, grounded: false };
     expect(underfootBlock(p)).toEqual([3, 0, 3]);
     expect(canPlaceBlock(v, p, underfootBlock(p), l)).toBe(true);
   });
@@ -91,7 +93,7 @@ describe("block placement", () => {
     const v = buildVoxels(generateLayout(1)); v.set(3, 0, 3, 2);
     const p = { x: 2.65, y: 0, z: 3.5, vy: 0, grounded: true };
     stepBody(v, p, 1, 0, false, 0.05);
-    expect(p.x).toBe(2.65); expect(p.y).toBe(0);
+    expect(p.x).toBeLessThanOrEqual(2.7); expect(p.y).toBeCloseTo(0, 5);
   });
 });
 

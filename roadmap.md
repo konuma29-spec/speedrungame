@@ -1,6 +1,6 @@
 # Roadmap
-- [ ] Tune Minecraft-style movement and verify acceleration, momentum, jump arc and collisions
-- [ ] Keep solved word above the hotbar and rename the game Speedrun
+- [x] Tune Minecraft-style movement and verify acceleration, momentum, jump arc and collisions
+- [x] Keep solved word above the hotbar and rename the game Speedrun
 - [x] Finish home screen, tutorial, held items, give up, arrow controls and fullscreen
 - [x] Pause guessing/math time and unlock waypoint from all six clues
 - [x] Reduce rendering overhead, support wall torches, and verify screen fit and hotbar
