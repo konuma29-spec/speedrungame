@@ -136,6 +136,9 @@ export function bodyOverlapsBlock(p: Body, c: [number, number, number]) {
 
 export function canPlaceBlock(v: Voxels, p: Body, c: [number, number, number], layout: Layout) {
   if (c[1] < 0 || c[1] >= WALL_H || !v.empty(...c) || bodyOverlapsBlock(p, c)) return false;
+  const px = Math.round((layout.portal.x - 3) / 4) * 4 + 3;
+  const pz = Math.round((layout.portal.z - 3) / 4) * 4 + 3;
+  if (c[0] + 1 > px - 2.75 && c[0] < px + 2.75 && c[2] + 1 > pz - 2.75 && c[2] < pz + 2.75) return false;
   return !layout.chests.some((ch) => {
     const x = c[0], z = c[2];
     return c[1] === 0 && x + 1 > ch.x - 0.42 && x < ch.x + 0.42 && z + 1 > ch.z - 0.42 && z < ch.z + 0.42;
@@ -146,6 +149,7 @@ export function underfootBlock(p: Body): [number, number, number] {
 }
 
 export const BREAK_TIME = 2;
+export const PLACED_BREAK_TIME = 0.5;
 export const BREAK_STAGES = 10;
 export interface BreakState { target: [number, number, number] | null; elapsed: number }
 
@@ -153,12 +157,16 @@ export function canBreakBlock(v: Voxels, c: [number, number, number]) {
   return c[1] >= 0 && c[1] < WALL_H && v.get(c[0], c[1], c[2]) !== 0;
 }
 
-export function breakStage(elapsed: number) {
-  if (elapsed <= 0) return -1;
-  return Math.min(BREAK_STAGES - 1, Math.floor((elapsed / BREAK_TIME) * BREAK_STAGES));
+export function breakDuration(blockType: number) {
+  return blockType === 2 ? PLACED_BREAK_TIME : BREAK_TIME;
 }
 
-export function stepBreak(state: BreakState, target: [number, number, number] | null, holding: boolean, dt: number) {
+export function breakStage(elapsed: number, duration = BREAK_TIME) {
+  if (elapsed <= 0) return -1;
+  return Math.min(BREAK_STAGES - 1, Math.floor((elapsed / duration) * BREAK_STAGES));
+}
+
+export function stepBreak(state: BreakState, target: [number, number, number] | null, holding: boolean, dt: number, duration = BREAK_TIME) {
   if (!holding || !target) {
     state.target = null; state.elapsed = 0;
     return { broken: null as [number, number, number] | null, stage: -1 };
@@ -168,10 +176,10 @@ export function stepBreak(state: BreakState, target: [number, number, number] | 
     state.elapsed = 0;
   }
   state.elapsed += Math.max(0, dt);
-  if (state.elapsed >= BREAK_TIME) {
+  if (state.elapsed >= duration) {
     const broken: [number, number, number] = [state.target[0], state.target[1], state.target[2]];
     state.target = null; state.elapsed = 0;
     return { broken, stage: -1 };
   }
-  return { broken: null as [number, number, number] | null, stage: breakStage(state.elapsed) };
+  return { broken: null as [number, number, number] | null, stage: breakStage(state.elapsed, duration) };
 }

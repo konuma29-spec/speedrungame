@@ -35,7 +35,7 @@ describe("game rules", () => {
   });
 });
 
-import { buildVoxels, moveSpeed, SPEED, SPRINT, PATH_BOOST, canPlaceBlock, canBreakBlock, stepBreak, BREAK_TIME, underfootBlock, stepBody, type Body, type BreakState } from "@/game/sim";
+import { buildVoxels, moveSpeed, SPEED, SPRINT, PATH_BOOST, canPlaceBlock, canBreakBlock, breakDuration, stepBreak, BREAK_TIME, PLACED_BREAK_TIME, underfootBlock, stepBody, type Body, type BreakState } from "@/game/sim";
 describe("movement speed", () => {
   const v = buildVoxels(generateLayout(1));
   it("sprinting is 1.3x walking like Minecraft", () => {
@@ -98,6 +98,16 @@ describe("block placement", () => {
     const p = { x: 3, y: 0, z: 3, vy: 0, grounded: true };
     expect(canPlaceBlock(v, p, [Math.floor(ch.x), 0, Math.floor(ch.z)], l)).toBe(false);
   });
+  it("rejects blocks on top of or next to the portal", () => {
+    const l = generateLayout(1), v = buildVoxels(l);
+    const px = Math.round((l.portal.x - 3) / 4) * 4 + 3;
+    const pz = Math.round((l.portal.z - 3) / 4) * 4 + 3;
+    const p = { x: 3, y: 0, z: 3, vy: 0, grounded: true };
+    expect(canPlaceBlock(v, p, [px, 0, pz], l)).toBe(false);
+    expect(canPlaceBlock(v, p, [px, 1, pz], l)).toBe(false);
+    expect(canPlaceBlock(v, p, [px + 2, 0, pz], l)).toBe(false);
+    expect(canPlaceBlock(v, p, [px - 3, 0, pz], l)).toBe(false);
+  });
   it("allows nearby placement but never intersects the player's body", () => {
     const l = generateLayout(1), v = buildVoxels(l);
     const p = { x: 3.5, y: 0, z: 3.5, vy: 0, grounded: true };
@@ -135,6 +145,19 @@ describe("block breaking", () => {
     const done = stepBreak(state, target, true, 0.15);
     expect(done.broken).toEqual(target);
     expect(done.stage).toBe(-1);
+  });
+
+  it("breaks placed stone in 0.5 seconds while walls stay at 2 seconds", () => {
+    expect(breakDuration(2)).toBe(0.5);
+    expect(PLACED_BREAK_TIME).toBe(0.5);
+    expect(breakDuration(1)).toBe(2);
+    const state: BreakState = { target: null, elapsed: 0 };
+    const target: [number, number, number] = [3, 0, 3];
+    const mid = stepBreak(state, target, true, 0.25, breakDuration(2));
+    expect(mid.broken).toBeNull();
+    expect(mid.stage).toBe(5);
+    const done = stepBreak(state, target, true, 0.26, breakDuration(2));
+    expect(done.broken).toEqual(target);
   });
 
   it("resets break progress when releasing or switching blocks", () => {

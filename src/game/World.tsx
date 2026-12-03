@@ -5,7 +5,7 @@ import { game, getState, useGame, openChest, openModal, finishRound, bumpVox, to
 import { input, hud, heldActions, movementAxes } from "./input";
 import { makeBlockTextures, makeWoodTexture, makeSignTexture, makeWallTexture, makeVoidTexture, makePortalTexture, makeEyeTexture, makeBreakTextures } from "./textures";
 import { binds, getArrowMove, loadBinds } from "./keybinds";
-import { stepBody, raycast, canPlaceBlock, canBreakBlock, stepBreak, underfootBlock, EYE, BREAK_STAGES, type Body, type BreakState } from "./sim";
+import { stepBody, raycast, canPlaceBlock, canBreakBlock, breakDuration, stepBreak, underfootBlock, EYE, BREAK_STAGES, BREAK_TIME, type Body, type BreakState } from "./sim";
 import { WALL_H, SIZE, type ChestDef, type SignDef } from "./maze";
 import type { Room } from "./rooms";
 import { canExit, portalLit, PORTAL_FRAMES } from "./rules";
@@ -246,7 +246,8 @@ function Player() {
     const holdingBreak = active && !hover.current && (k.has(binds.breakBlock) || input.use);
     const breakHit = holdingBreak ? raycast(game.vox, [camera.position.x, camera.position.y, camera.position.z], [fwd.x, fwd.y, fwd.z], 5) : null;
     const breakTarget = breakHit && canBreakBlock(game.vox, breakHit.hit) ? breakHit.hit : null;
-    const { broken, stage } = stepBreak(breaking.current, breakTarget, holdingBreak, dt);
+    const duration = breakTarget ? breakDuration(game.vox.get(...breakTarget)) : BREAK_TIME;
+    const { broken, stage } = stepBreak(breaking.current, breakTarget, holdingBreak, dt, duration);
     if (broken) {
       const prevType = game.vox.get(...broken);
       game.vox.set(...broken, 0);
