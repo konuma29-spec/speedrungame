@@ -6,6 +6,7 @@ import { formatTime, scoreGuess } from "./rules";
 import { loadBoard, saveEntry, type Entry } from "./leaderboard";
 import { struggles, type RunStats } from "./stats";
 import { ACTIONS, binds, getArrowMove, keyName, resetBinds, setArrowMove, setBind, type Action } from "./keybinds";
+import homeHero from "@/assets/home-hero.png";
 
 function EyeIcon() {
   return (
@@ -150,21 +151,105 @@ function TutorialModal() {
 }
 
 function HomeScreen() {
-  const [board, setBoard] = useState<Entry[] | null>(null);
+  const [tab, setTab] = useState<"play" | "tutorial" | "leaderboard">("play");
+  const [board, setBoard] = useState<Entry[]>([]);
+  useEffect(() => { setBoard(loadBoard()); }, [tab]);
+  const best = board[0];
+  const navBtn = (active: boolean) => `flex items-center gap-2.5 px-3 py-2 text-left font-pixel text-sm transition-colors ${active ? "bg-panel text-foreground border-l-2 border-play-btn" : "text-muted-foreground hover:bg-panel/60 hover:text-foreground border-l-2 border-transparent"}`;
   return (
-    <Screen>
-      <h1 className="font-pixel text-3xl text-primary sm:text-5xl">Speedrun</h1>
-      <p className="mt-2 font-mono text-xl text-muted-foreground">Estimate your time, collect 12 eyes, crack the 6-letter word, and escape the maze.</p>
-      <div className="mt-5 flex flex-col gap-2">
-        <Button variant="ghost" onClick={startNewGame} className="w-full bg-primary py-3 font-pixel text-xl text-primary-foreground">New Game</Button>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" onClick={() => openModal({ kind: "menu" })} className="border-2 border-panel-edge py-2 font-pixel">Menu</Button>
-          <Button variant="ghost" onClick={() => openModal({ kind: "tutorial" })} className="border-2 border-panel-edge py-2 font-pixel">Tutorial</Button>
+    <div className="pointer-events-auto absolute inset-0 flex flex-col bg-hud text-foreground sm:flex-row">
+      <aside className="flex shrink-0 items-center justify-between border-b border-panel-edge bg-launcher-rail px-3 py-2 sm:w-52 sm:flex-col sm:items-stretch sm:border-b-0 sm:border-r sm:px-0 sm:py-4">
+        <div className="flex items-center gap-2.5 sm:px-4">
+          <span className="grid h-8 w-8 shrink-0 grid-cols-2 gap-px border-2 border-panel-edge bg-hud p-0.5" aria-hidden>
+            {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
+          </span>
+          <span className="font-pixel text-base tracking-wide text-foreground sm:text-lg">Speedrun</span>
         </div>
-        <Button variant="ghost" onClick={() => setBoard(board ? null : loadBoard())} className="w-full border-2 border-panel-edge py-2 font-pixel">Leaderboard · this device</Button>
+        <nav className="hidden flex-1 flex-col gap-1 py-6 sm:flex" aria-label="Home navigation">
+          <button type="button" onClick={() => setTab("play")} className={navBtn(tab === "play")}>
+            <span className="grid h-5 w-5 shrink-0 grid-cols-2 gap-px bg-hud p-px" aria-hidden>
+              {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
+            </span>
+            <span>Play</span>
+          </button>
+          <button type="button" onClick={() => setTab("tutorial")} className={navBtn(tab === "tutorial")}>
+            <span className="grid h-5 w-5 shrink-0 place-items-center border border-panel-edge bg-hud font-pixel text-xs text-primary" aria-hidden>?</span>
+            <span>How to Play</span>
+          </button>
+          <button type="button" onClick={() => setTab("leaderboard")} className={navBtn(tab === "leaderboard")}>
+            <span className="eye-item relative h-5 w-5 shrink-0" aria-hidden />
+            <span>Leaderboard</span>
+          </button>
+        </nav>
+        <button type="button" onClick={() => openModal({ kind: "menu" })} className="flex items-center gap-2 px-3 py-1.5 font-pixel text-sm text-muted-foreground hover:bg-panel/60 hover:text-foreground sm:mx-2 sm:px-3 sm:py-2">
+          <span className="grid h-5 w-5 shrink-0 place-items-center border border-panel-edge bg-hud font-mono text-base text-primary" aria-hidden>≡</span>
+          <span>Controls</span>
+        </button>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="shrink-0 border-b border-panel-edge bg-launcher-bar px-4 pt-2.5 sm:px-6">
+          <div className="font-pixel text-[11px] uppercase tracking-widest text-muted-foreground">Speedrun · Warm Stone Maze</div>
+          <div className="mt-1.5 flex gap-5">
+            {(["play", "tutorial", "leaderboard"] as const).map((t) => (
+              <button key={t} type="button" onClick={() => setTab(t)} className={`border-b-2 pb-2 font-pixel text-sm transition-colors ${tab === t ? "border-play-btn text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+                {t === "play" ? "Play" : t === "tutorial" ? "How to Play" : "Leaderboard"}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <main className="relative min-h-0 flex-1 overflow-y-auto bg-hud">
+          {tab === "play" && (
+            <div className="relative h-full min-h-[260px] w-full overflow-hidden">
+              <img src={homeHero} alt="Warm-stone voxel dungeon with glowing portal and chest" className="h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-b from-hud/75 via-transparent to-hud/70" />
+              <div className="absolute inset-x-0 top-6 flex flex-col items-center px-4 text-center sm:top-10">
+                <h1 className="font-pixel text-4xl tracking-wider text-foreground drop-shadow-[0_4px_0_var(--hud)] sm:text-6xl">SPEEDRUN</h1>
+                <p className="mt-1.5 font-mono text-xl tracking-wide text-primary drop-shadow-[0_2px_0_var(--hud)] sm:text-2xl">12 EYES · 6-LETTER WORD · 2 ROUNDS</p>
+              </div>
+            </div>
+          )}
+          {tab === "tutorial" && (
+            <div className="mx-auto max-w-2xl p-5 sm:p-8">
+              <h2 className="mb-3 font-pixel text-2xl text-primary">How to Play</h2>
+              <ul className="space-y-2 font-mono text-xl text-foreground">
+                <li><b>Move:</b> WASD or Arrow keys, Shift to sprint, Space to jump. Press F for fullscreen.</li>
+                <li><b>Stone markers:</b> Select slot 1 and right-click to place stone. You run faster on stone and can mark where you've been.</li>
+                <li><b>12 Eyes:</b> Open chests (E or click) to collect Eyes of Ender. Select slot 2 and use them on the original portal frames.</li>
+                <li><b>Math signs:</b> Press E on wall signs to reveal unfound letters. The timer pauses while solving.</li>
+                <li><b>Word & Waypoint:</b> Press G to guess the 6-letter word (timer pauses; wrong guess adds +30s), or collect all 6 letters to unlock the purple waypoint automatically.</li>
+              </ul>
+            </div>
+          )}
+          {tab === "leaderboard" && (
+            <div className="mx-auto max-w-2xl p-5 sm:p-8">
+              <h2 className="mb-2 font-pixel text-2xl text-primary">Leaderboard · this device</h2>
+              {board.length ? <Board list={board} /> : <p className="mt-3 font-mono text-xl text-muted-foreground">No completed runs yet. Finish Round 2 to post a time.</p>}
+            </div>
+          )}
+        </main>
+
+        <footer className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-panel-edge bg-launcher-bar px-4 py-3 sm:grid-cols-[1fr_auto_1fr] sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid h-8 w-8 shrink-0 grid-cols-2 gap-px border border-panel-edge bg-hud p-0.5" aria-hidden>
+              {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate font-pixel text-xs text-foreground sm:text-sm">2-Round Escape</div>
+              <div className="truncate font-mono text-base text-muted-foreground">Estimate · Run · Beat it</div>
+            </div>
+          </div>
+          <Button variant="ghost" onClick={startNewGame} className="h-auto border-b-4 border-play-btn-edge bg-play-btn px-10 py-2.5 font-pixel text-xl tracking-wider text-play-btn-foreground hover:bg-play-btn hover:brightness-110 active:translate-y-0.5 sm:px-16 sm:text-2xl">
+            PLAY
+          </Button>
+          <div className="hidden text-right sm:block">
+            <div className="font-pixel text-xs text-foreground">{best ? `Best: ${formatTime(best.timeMs)}` : "No runs yet"}</div>
+            <div className="font-mono text-base text-muted-foreground">{best ? best.name : "Local Leaderboard"}</div>
+          </div>
+        </footer>
       </div>
-      {board && (board.length ? <Board list={board} /> : <p className="mt-2 font-mono text-xl">No completed runs yet.</p>)}
-    </Screen>
+    </div>
   );
 }
 

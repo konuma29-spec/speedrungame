@@ -83,6 +83,11 @@
   --color-guess-correct: var(--guess-correct);
   --color-guess-present: var(--guess-present);
   --color-guess-absent: var(--guess-absent);
+  --color-launcher-rail: var(--launcher-rail);
+  --color-launcher-bar: var(--launcher-bar);
+  --color-play-btn: var(--play-btn);
+  --color-play-btn-edge: var(--play-btn-edge);
+  --color-play-btn-foreground: var(--play-btn-foreground);
   --font-pixel: "Silkscreen", monospace;
   --font-mono: "VT323", monospace;
   --shadow-waypoint: 0 0 18px color-mix(in oklab, var(--waypoint) 70%, transparent);
@@ -128,6 +133,11 @@
   --waypoint-soft: oklch(0.85 0.08 305);
   --stone: oklch(0.55 0.01 70);
   --stone-light: oklch(0.68 0.01 70);
+  --launcher-rail: oklch(0.15 0.006 60);
+  --launcher-bar: oklch(0.18 0.007 60);
+  --play-btn: oklch(0.58 0.14 148);
+  --play-btn-edge: oklch(0.42 0.12 148);
+  --play-btn-foreground: oklch(0.98 0.01 148);
 }
 
 @layer base {
