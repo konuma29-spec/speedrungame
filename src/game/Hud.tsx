@@ -202,7 +202,7 @@ function HomeScreen() {
         <main className="relative min-h-0 flex-1 overflow-y-auto bg-hud">
           {tab === "play" && (
             <div className="relative h-full min-h-[260px] w-full overflow-hidden">
-              <img src={homeHero} alt="Warm-stone voxel dungeon with glowing portal and chest" className="h-full w-full object-cover" />
+              <img src={homeHero} alt="Realistic warm-stone dungeon with a chest and a glowing portal lying flat in the floor" className="h-full w-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-b from-hud/75 via-transparent to-hud/70" />
               <div className="absolute inset-x-0 top-6 flex flex-col items-center px-4 text-center sm:top-10">
                 <h1 className="font-pixel text-4xl tracking-wider text-foreground drop-shadow-[0_4px_0_var(--hud)] sm:text-6xl">SPEEDRUN</h1>
