@@ -84,6 +84,7 @@ export function interact(s: Session): string {
   const p = nearby(s);
   if (!p) return "";
   if (p.kind === "objective" || p.kind === "rung") {
+    if (s.index === 0 && p.id === "item-1" && s.body.y <= .7) return "Jump onto the parkour platforms to reach this key";
     s.collected.push(p.id);
     if (s.index === 0 && p.id === "item-1" && s.body.y > 0.7) s.parkour = true;
     return p.kind === "rung" ? "Ladder rung found" : `${LEVELS[s.index].item} ${objectiveCount(s)}/${LEVELS[s.index].required}`;

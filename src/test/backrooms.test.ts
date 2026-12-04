@@ -41,4 +41,18 @@ describe("Backrooms campaign", () => {
     expect(s.body.y).toBe(0); expect(s.dead).toBe(false);
   });
   it("does not wrap the campaign map", () => { const s = createSession(); expect(s.vox.get(-1,0,5)).toBe(1); expect(s.vox.get(38,0,5)).toBe(1); });
+  it("cannot accidentally collect the parkour key from below and lock progression", () => {
+    const s=createSession(); s.body.x=10.5;s.body.z=16.5;s.body.y=0;
+    interact(s); expect(s.collected).not.toContain("item-1");
+    s.body.y=1;interact(s);expect(s.collected).toContain("item-1");expect(s.parkour).toBe(true);
+  });
+  it("gates each subsequent exit on its own objectives", () => {
+    for(let index=1;index<7;index++) {
+      const s=createSession(index);expect(canLeave(s)).toBe(false);
+      for(const p of s.props.filter(p=>p.kind==="objective")){s.body.x=p.x;s.body.z=p.z;s.body.y=0;interact(s);}
+      expect(canLeave(s)).toBe(true);
+      const exit=s.props.find(p=>p.kind==="exit");if(!exit)throw new Error("Missing exit");
+      s.body.x=exit.x;s.body.z=exit.z;interact(s);expect(s.complete).toBe(true);
+    }
+  });
 });
