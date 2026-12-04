@@ -30,6 +30,9 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Backrooms lives on its own `/backrooms` route; pure campaign rules and AI are separate from Classic's simulation, so Classic remains unchanged.
+- Backrooms uses shared voxel movement with bounded maps; its scene batches architecture and reads colors from global semantic tokens to keep rendering consistent.
+- Dev-only `window.__backrooms` exposes `session`, `interact()`, `goToLevel(index)`, and `sim(seconds)`; `?level=37` deep-links in development and `[data-scene-ready]` marks the rendered canvas for repeatable checks.
 - Game rules, maze generation and voxel physics live in plain TS (`src/game/maze.ts`, `rules.ts`, `sim.ts`) with no React/three imports, so they stay unit-testable; the R3F scene in `World.tsx` only draws and steps them.
 - Run activity time, modal-pause accounting and measured round reports live in the store/stats module; held actions repeat in the player stepper rather than OS key repeat.
 - Per-frame player state lives in refs; the tiny `useSyncExternalStore` store in `src/game/store.ts` holds only UI-level state.

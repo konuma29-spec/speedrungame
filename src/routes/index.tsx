@@ -6,10 +6,10 @@ export const Route = createFileRoute("/")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Speedrun · Beat your own time estimate" },
-      { name: "description", content: "Speedrun is a first-person block maze escape game that trains time management: estimate, solve, escape." },
-      { property: "og:title", content: "Speedrun · Beat your own time estimate" },
-      { property: "og:description", content: "Speedrun: estimate your time, collect 12 eyes, crack the word and reach the portal." },
+      { title: "Speedrun · Classic Escape & The Backrooms" },
+      { name: "description", content: "Play Speedrun's Classic maze escape or survive an eight-level Backrooms horror campaign." },
+      { property: "og:title", content: "Speedrun · Classic Escape & The Backrooms" },
+      { property: "og:description", content: "Estimate, solve and escape in Classic, or survive eight liminal Backrooms levels." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

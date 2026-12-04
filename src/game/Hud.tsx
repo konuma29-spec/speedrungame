@@ -7,6 +7,8 @@ import { loadBoard, saveEntry, type Entry } from "./leaderboard";
 import { struggles, type RunStats } from "./stats";
 import { ACTIONS, binds, getArrowMove, keyName, resetBinds, setArrowMove, setBind, type Action } from "./keybinds";
 import homeHero from "@/assets/home-hero.png";
+import backroomsHero from "@/assets/backrooms-home.png";
+import { Link } from "@tanstack/react-router";
 
 function EyeIcon() {
   return (
@@ -151,6 +153,7 @@ function TutorialModal() {
 }
 
 function HomeScreen() {
+  const [mode, setMode] = useState<"classic" | "backrooms">("classic");
   const [tab, setTab] = useState<"play" | "tutorial" | "leaderboard">("play");
   const [board, setBoard] = useState<Entry[]>([]);
   useEffect(() => { setBoard(loadBoard()); }, [tab]);
@@ -189,7 +192,13 @@ function HomeScreen() {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="shrink-0 border-b border-panel-edge bg-launcher-bar px-4 pt-2.5 sm:px-6">
-          <div className="font-pixel text-[11px] uppercase tracking-widest text-muted-foreground">Speedrun · Warm Stone Maze</div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <div className="font-pixel text-[11px] uppercase tracking-widest text-muted-foreground">Speedrun · {mode === "classic" ? "Warm Stone Maze" : "The Backrooms"}</div>
+            <div className="flex border border-panel-edge" role="group" aria-label="Game mode">
+              <Button variant="ghost" aria-pressed={mode === "classic"} onClick={() => {setMode("classic");setTab("play");}} className={`h-7 px-2 font-pixel text-[10px] ${mode === "classic" ? "bg-panel text-primary" : "text-muted-foreground"}`}>Classic</Button>
+              <Button variant="ghost" aria-pressed={mode === "backrooms"} onClick={() => {setMode("backrooms");setTab("play");}} className={`h-7 px-2 font-pixel text-[10px] ${mode === "backrooms" ? "bg-panel text-primary" : "text-muted-foreground"}`}>Backrooms</Button>
+            </div>
+          </div>
           <div className="mt-1.5 flex gap-5">
             {(["play", "tutorial", "leaderboard"] as const).map((t) => (
               <button key={t} type="button" onClick={() => setTab(t)} className={`border-b-2 pb-2 font-pixel text-sm transition-colors ${tab === t ? "border-play-btn text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
@@ -202,11 +211,11 @@ function HomeScreen() {
         <main className="relative min-h-0 flex-1 overflow-y-auto bg-hud">
           {tab === "play" && (
             <div className="relative h-full min-h-[260px] w-full overflow-hidden">
-              <img src={homeHero} alt="Realistic warm-stone dungeon with a chest and a glowing portal lying flat in the floor" className="h-full w-full object-cover" />
+              <img src={mode === "classic" ? homeHero : backroomsHero} alt={mode === "classic" ? "Realistic warm-stone dungeon with a chest and a glowing portal lying flat in the floor" : "Liminal yellow office corridors with lockers and fluorescent lights"} className="h-full w-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-b from-hud/75 via-transparent to-hud/70" />
               <div className="absolute inset-x-0 top-6 flex flex-col items-center px-4 text-center sm:top-10">
-                <h1 className="font-pixel text-4xl tracking-wider text-foreground drop-shadow-[0_4px_0_var(--hud)] sm:text-6xl">SPEEDRUN</h1>
-                <p className="mt-1.5 font-mono text-xl tracking-wide text-primary drop-shadow-[0_2px_0_var(--hud)] sm:text-2xl">12 EYES · 6-LETTER WORD · 2 ROUNDS</p>
+                <h1 className="font-pixel text-4xl tracking-wider text-foreground drop-shadow-[0_4px_0_var(--hud)] sm:text-6xl">{mode === "classic" ? "SPEEDRUN" : "BACKROOMS"}</h1>
+                <p className="mt-1.5 font-mono text-xl tracking-wide text-primary drop-shadow-[0_2px_0_var(--hud)] sm:text-2xl">{mode === "classic" ? "12 EYES · 6-LETTER WORD · 2 ROUNDS" : "0 · 1 · 2 · 3 · 4.2 · 37 · 94 · !"}</p>
               </div>
             </div>
           )}
@@ -236,13 +245,13 @@ function HomeScreen() {
               {[0, 1, 2, 3].map((k) => <span key={k} className={k % 3 ? "bg-stone-light" : "bg-stone"} />)}
             </span>
             <div className="min-w-0">
-              <div className="truncate font-pixel text-xs text-foreground sm:text-sm">2-Round Escape</div>
-              <div className="truncate font-mono text-base text-muted-foreground">Estimate · Run · Beat it</div>
+              <div className="truncate font-pixel text-xs text-foreground sm:text-sm">{mode === "classic" ? "2-Round Escape" : "Horror Campaign"}</div>
+              <div className="truncate font-mono text-base text-muted-foreground">{mode === "classic" ? "Estimate · Run · Beat it" : "8 levels · Escape reality"}</div>
             </div>
           </div>
-          <Button variant="ghost" onClick={startNewGame} className="h-auto border-b-4 border-play-btn-edge bg-play-btn px-10 py-2.5 font-pixel text-xl tracking-wider text-play-btn-foreground hover:bg-play-btn hover:brightness-110 active:translate-y-0.5 sm:px-16 sm:text-2xl">
+          {mode === "backrooms" ? <Button asChild variant="ghost" className="h-auto border-b-4 border-play-btn-edge bg-play-btn px-10 py-2.5 font-pixel text-xl text-play-btn-foreground hover:bg-play-btn sm:px-16 sm:text-2xl"><Link to="/backrooms">PLAY</Link></Button> : <Button variant="ghost" onClick={startNewGame} className="h-auto border-b-4 border-play-btn-edge bg-play-btn px-10 py-2.5 font-pixel text-xl tracking-wider text-play-btn-foreground hover:bg-play-btn hover:brightness-110 active:translate-y-0.5 sm:px-16 sm:text-2xl">
             PLAY
-          </Button>
+          </Button>}
           <div className="hidden text-right sm:block">
             <div className="font-pixel text-xs text-foreground">{best ? `Best: ${formatTime(best.timeMs)}` : "No runs yet"}</div>
             <div className="font-mono text-base text-muted-foreground">{best ? best.name : "Local Leaderboard"}</div>

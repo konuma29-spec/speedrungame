@@ -1,4 +1,9 @@
 # Roadmap
+- [ ] Add a separate Backrooms mode and eight-level campaign without changing Classic
+- [ ] Implement Level 0 parkour, keys, ladder repair/climb and wall no-clip into Level 1
+- [ ] Add distinct level environments, objectives and animated reference-inspired threats
+- [ ] Test campaign rules and verify home-to-game progression and screen fit
+- [ ] Replace inspired monster meshes with authorized supplied files (blocked: model uploads)
 - [x] Fix ceiling sticking after repeated block stacking and enlarge/center held items
 - [x] Tune Minecraft-style movement and verify acceleration, momentum, jump arc and collisions
 - [x] Keep solved word above the hotbar and rename the game Speedrun
