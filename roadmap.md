@@ -3,7 +3,8 @@
 - [x] Implement Level 0 parkour, keys, ladder repair/climb and wall no-clip into Level 1
 - [x] Add distinct level environments, objectives and animated reference-inspired threats
 - [x] Test campaign rules and verify home-to-game progression and screen fit
-- [ ] Replace inspired monster meshes with authorized supplied files (blocked: model uploads)
+- [x] Replace inspired monster meshes with authorized supplied files
+- [ ] Landing page in a separate project (kept out of this one)
 - [x] Fix ceiling sticking after repeated block stacking and enlarge/center held items
 - [x] Tune Minecraft-style movement and verify acceleration, momentum, jump arc and collisions
 - [x] Keep solved word above the hotbar and rename the game Speedrun

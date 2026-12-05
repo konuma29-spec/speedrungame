@@ -1,9 +1,40 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useLayoutEffect, useMemo, useEffect, useRef } from "react";
 import * as THREE from "three";
+import { useGLTF, useAnimations } from "@react-three/drei";
+import { SkeletonUtils } from "three-stdlib";
 import { SIZE, WALL_H } from "@/game/maze";
 import { LEVELS, phaseAt, stepSession, nearby, objectiveCount, type Session, type Controls } from "./rules";
 import { colorToken, makeMaterials, type Materials } from "./materials";
+import bacteriaModel from "@/assets/models/bacteria.glb.asset.json";
+import clarkModel from "@/assets/models/captain-clark.glb.asset.json";
+
+// Both uploaded rigs share a walk/run clip set; normalise each to a common
+// height, feet on the floor, centred on XZ, so drawn and chased positions agree.
+useGLTF.preload(bacteriaModel.url);
+useGLTF.preload(clarkModel.url);
+function MonsterModel({ url }: { url: string }) {
+  const { scene, animations } = useGLTF(url);
+  const clone = useMemo(() => {
+    const c = SkeletonUtils.clone(scene) as THREE.Group;
+    const box = new THREE.Box3().setFromObject(c);
+    const size = box.getSize(new THREE.Vector3());
+    c.scale.setScalar(2.4 / Math.max(size.x, size.y, size.z));
+    const fit = new THREE.Box3().setFromObject(c);
+    const center = fit.getCenter(new THREE.Vector3());
+    c.position.set(-center.x, -fit.min.y, -center.z);
+    c.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+    return c;
+  }, [scene]);
+  const { actions, names } = useAnimations(animations, clone);
+  useEffect(() => {
+    const clip = names.includes("run") ? "run" : names[0];
+    const action = clip ? actions[clip] : undefined;
+    if (action) action.reset().setEffectiveTimeScale(1).fadeIn(0.3).play();
+    return () => { action?.fadeOut(0.3); };
+  }, [actions, names]);
+  return <primitive object={clone} />;
+}
 
 export interface Live { session: Session; controls: Controls; pitch: number; paused: boolean; use: boolean; touchX: number; touchY: number }
 function Architecture({ s, mats }: { s: Session; mats: Materials }) {
@@ -70,7 +101,7 @@ function Props({ s, mats, revision }: { s: Session; mats: Materials; revision: n
 }
 function Scene({ live, revision, onInteraction, onEnd }: { live: Live; revision: number; onInteraction: ()=>void; onEnd: ()=>void }) {
   const s = live.session, level = LEVELS[s.index], mats = useMemo(()=>makeMaterials(level.theme),[level.theme]);
-  const entity = useRef<THREE.Group>(null), armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null), legL = useRef<THREE.Group>(null), legR = useRef<THREE.Group>(null);
+  const entity = useRef<THREE.Group>(null);
   const hand = useRef<THREE.Group>(null), lamps = useRef<THREE.Group>(null), ready = useRef(false), ended = useRef(false), prompt = useRef("");
   useFrame(({ camera, gl }) => {
     // The stepper owns all simulation; mesh animation only reads its result.
@@ -94,11 +125,6 @@ function Scene({ live, revision, onInteraction, onEnd }: { live: Live; revision:
     if (entity.current) {
       entity.current.visible = show; entity.current.position.set(s.monster.x,0,s.monster.z); entity.current.rotation.y = s.monster.yaw;
     }
-    const swing = Math.sin(s.elapsed * 8) * .55;
-    if (armL.current) armL.current.rotation.x = swing;
-    if (armR.current) armR.current.rotation.x = -swing;
-    if (legL.current) legL.current.rotation.x = -swing;
-    if (legR.current) legR.current.rotation.x = swing;
     if (lamps.current) lamps.current.visible = !(phase > 0 && Math.floor(s.elapsed) % 30 >= 27);
     const p = nearby(s); const text = p ? p.kind === "exit" ? s.index === 0 ? "E · Enter unstable wall" : "E · Exit" : p.kind === "ladder" ? s.repaired ? "E · Climb ladder" : "E · Repair ladder" : `E · ${p.kind === "rung" ? "Ladder rung" : level.item}` : "";
     if (text !== prompt.current) { prompt.current = text; const el = document.getElementById("backrooms-prompt"); if (el) el.textContent = text; }
@@ -118,13 +144,9 @@ function Scene({ live, revision, onInteraction, onEnd }: { live: Live; revision:
       </group>))}
     </group>
     <group ref={entity} visible={false}>
-      <Box at={[0,1.65,0]} size={clark ? [.65,1.1,.35] : [.25,1.35,.2]} material={mats.entity}/>
-      <Box at={[0,2.4,0]} size={clark ? [.5,.5,.4] : [.7,.18,.22]} material={mats.entity}/>
-      {clark && <><Box at={[0,2.67,0]} size={[.65,.12,.5]} material={mats.metal}/><Box at={[0,2.42,.21]} size={[.4,.16,.02]} material={mats.light}/></>}
-      <group ref={armL} position={[-.38,2.05,0]}><Box at={[0,-.65,0]} size={[.09,1.4,.09]} material={mats.entity}/></group>
-      <group ref={armR} position={[.38,2.05,0]}><Box at={[0,-.65,0]} size={[.09,1.4,.09]} material={mats.entity}/></group>
-      <group ref={legL} position={[-.18,1.12,0]}><Box at={[0,-.55,0]} size={[.12,1.1,.12]} material={mats.entity}/></group>
-      <group ref={legR} position={[.18,1.12,0]}><Box at={[0,-.55,0]} size={[.12,1.1,.12]} material={mats.entity}/></group>
+      <Suspense fallback={null}>
+        <MonsterModel url={clark ? clarkModel.url : bacteriaModel.url} />
+      </Suspense>
     </group>
     <group ref={hand}>
       <Box at={[.33,-.42,-.5]} size={[.18,.42,.2]} material={mats.suit}/>
